@@ -44,7 +44,9 @@
 @keyframes fd-in-r { from { opacity: .3; transform: translateX(-24px); } to { opacity: 1; transform: none; } }
 
 .fd-next:disabled { opacity: .3; }
-.fd-sync { margin: 0 0 10px; }
+.fd-sync { margin: 0 0 10px; display: flex; gap: 8px; align-items: center; color: var(--text-2); }
+.fd-sync .link { flex: none; display: inline-flex; gap: 4px; align-items: center; min-height: 44px; }
+.fd-sync .link svg { width: 16px; height: 16px; }
 
 /* ---------- totals ---------- */
 .fd-big { font-size: 28px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }

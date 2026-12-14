@@ -1,10 +1,10 @@
 // Offline support. The app files are served "stale-while-revalidate": the saved copy opens instantly
 // (also with no signal at the gym) and a fresh copy is fetched in the background for next time.
 // Exercise pictures are cached the first time they are shown. Supabase calls are never cached.
-const VERSION = 'fit-v76';
+const VERSION = 'fit-v77';
 const CORE = ['./', 'index.html', 'style.css', 'gym.css', 'food.css', 'stats.css', 'cut.css', 'cut.js', 'cut-calc.js', 'cut-day.js', 'cut-today.js', 'cut-engine.js', 'cut-gym.js', 'cut-flags.js', 'app.js', 'version.js', 'update.js', 'util.js', 'store.js', 'sync-cursor.js', 'sanitize.js', 'sync-line.js', 'nav.js',
   'charts.js', 'config.js', 'me.js', 'gym.js', 'gym-calc.js', 'gym-data.js', 'gym-lib.js', 'gym-workout.js', 'gym-routines.js',
-  'food.js', 'food-calc.js', 'food-ui.js', 'food-photo.js',
+  'food.js', 'fitatu.js', 'food-calc.js', 'food-ui.js', 'food-photo.js',
   'stats.js', 'stats-insights.js', 'stats-calc.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png',
   'vendor/supabase.js', 'vendor/chart.umd.min.js', 'data/exercises.json'];
 

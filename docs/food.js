@@ -1,9 +1,10 @@
-// Food: whole-day calories and macros synced from Fitatu (scripts/fitatu_sync.py, every 2 hours), daily
+// Food: whole-day calories and macros synced from Fitatu (edge function fitatu-sync, every 15 minutes), daily
 // targets calculator and body weight.
 
 import { $, $$, esc, icon, toast, n0, n1, parseNum, today, addDays, fromDay, niceDate, relDay } from './util.js';
 import * as store from './store.js';
 import { push, page, sheet, chooseSheet } from './nav.js';
+import * as fitatu from './fitatu.js';
 import { chart, fade, cssVar } from './charts.js';
 import { sumEntries, suggestTargets, ACTIVITY, weightTrend, weeklyChange, latestWeight } from './food-calc.js';
 import { settings, targets, dayTargets, saveSettings, ring, bar, allFoodEntries } from './food-ui.js';
@@ -14,7 +15,6 @@ let day = today();
 let dayChosenAt = Date.now();
 
 const entriesOf = (d) => allFoodEntries().filter((e) => e.day === d);
-const fitatuStatus = () => store.all('fitatu-status')[0] || null;
 
 // ---------- tab ----------
 function render(el) {
@@ -30,19 +30,21 @@ function dayTitle(d) {
   return r === 'Today' || r === 'Yesterday' ? `${r}, ${niceDate(fromDay(d))}` : niceDate(fromDay(d), { weekday: true, year });
 }
 
-function ago(iso) {
-  const min = Math.round((Date.now() - Date.parse(iso)) / 60000);
-  if (!(min > 1)) return 'just now';
-  if (min < 60) return `${min} min ago`;
-  if (min < 48 * 60) return `${Math.round(min / 60)} h ago`;
-  return `${Math.round(min / 1440)} days ago`;
+// Fitatu freshness and a Refresh button (fitatu.js): the server syncs every 15 minutes, Refresh asks it now.
+function syncLine() {
+  const f = fitatu.freshness();
+  const busy = fitatu.refreshing();
+  return `<div class="fd-sync ${f.state === 'ok' ? '' : 'fd-warn'}">${f.state === 'ok' ? '' : icon('info')}
+    <span class="small grow">${esc(f.text)}</span>
+    <button class="link small" id="fd-refresh" ${busy ? 'disabled' : ''}>${icon('sync')} ${busy ? 'Refreshing…' : 'Refresh'}</button></div>`;
 }
 
-function syncLine() {
-  const st = fitatuStatus();
-  if (!st) return '<div class="card fd-sync"><p class="small"><b>Not connected to Fitatu yet.</b> Add your Fitatu login as GitHub secrets and run the "Fitatu sync" action once (steps in FITATU-SETUP.md).</p></div>';
-  if (st.last_error) return `<div class="fd-warn fd-sync">${icon('info')}<span class="small">Fitatu sync problem: ${esc(st.last_error)}${st.last_sync_at ? ` Last good sync ${esc(ago(st.last_sync_at))}.` : ''}</span></div>`;
-  return `<p class="tiny muted center fd-sync">Synced from Fitatu ${st.last_sync_at ? esc(ago(st.last_sync_at)) : ''} · updates every 2 hours</p>`;
+async function refreshFitatu(box) {
+  const p = fitatu.refresh();
+  renderDiary(box);
+  const r = await p;
+  if (!r.ok) toast(r.error, 5000);
+  if (box.isConnected) renderDiary(box);
 }
 
 function renderDiary(box) {
@@ -80,6 +82,7 @@ function renderDiary(box) {
   $$('[data-d]', box).forEach((b) => { b.onclick = () => shiftDay(+b.dataset.d, box); });
   $('#fd-today', box)?.addEventListener('click', () => { day = today(); renderDiary(box); });
   $('#fd-daypick', box).onclick = () => pickDate(box);
+  $('#fd-refresh', box).onclick = () => refreshFitatu(box);
   $('#fd-settargets', box)?.addEventListener('click', () => openTargets());
   $('#fd-edittargets', box)?.addEventListener('click', () => openTargets());
   renderWeek($('#fd-week', box));
@@ -338,7 +341,7 @@ export const homeCard = {
         </div></div>
       ${last ? `<p class="small muted fd-home-w">${icon('scale')} Weight ${n1(last.avg)} kg (7-day avg)${wc != null ? ` · ${wc > 0 ? '+' : ''}${n1(wc)} kg/week` : ''}</p>` : ''}
       ${!t ? '<p class="small muted" style="margin-top:10px">No daily targets yet. <button class="link" id="fd-htargets">Set your targets</button></p>' : left < 0 ? `<p class="small down" style="margin-top:10px">${n0(-left)} kcal over today's target</p>` : ''}
-      <p class="tiny muted" style="margin-top:10px">${s.kcal ? 'From Fitatu' : 'Nothing logged in Fitatu yet today'}${fitatuStatus()?.last_sync_at ? ` · synced ${esc(ago(fitatuStatus().last_sync_at))}` : ''}</p>
+      <p class="tiny muted" style="margin-top:10px">${s.kcal ? 'From Fitatu' : 'Nothing logged in Fitatu yet today'}${fitatu.status()?.last_sync_at ? ` · synced ${esc(fitatu.ago(fitatu.status().last_sync_at))}` : ''}</p>
     </div>`;
     $('#fd-hopen', el).onclick = () => { day = today(); window.showTab('food'); };
     $('#fd-htargets', el)?.addEventListener('click', openTargets);

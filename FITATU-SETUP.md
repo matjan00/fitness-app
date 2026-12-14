@@ -1,60 +1,53 @@
 # Setting up the Fitatu sync
 
-The Food tab now shows what you log in **Fitatu**: calories, protein, carbs and fat for each whole
-day. A GitHub Action logs into Fitatu as you every 2 hours, reads the last week of your diary,
-adds each day up, and saves those day totals.
+You log food in **Fitatu**. Fit reads each day's calories, protein, carbs and fat from there. Nothing about food
+is typed into Fit.
 
-It also reads today and the next 13 days for the **grocery list** (Food tab → Grocery list). For
-those days it saves what is planned and not yet ticked as eaten: product names and amounts, with
-planned recipes split into their ingredients. Pick the days you shop for and the list adds them up.
-These go to your own Supabase database like the rest of your data; the Action's log prints only
-counts. Past days drop off the list.
+How it works: the Supabase function **`fitatu-sync`** logs into Fitatu as you and reads your diary.
+- **Every 15 minutes** it reads today and yesterday (pg_cron, `supabase/fitatu-cron.sql`).
+- **Every night** it reads the last 7 days, so edits to older days come through too.
+- **Refresh** in the app (Food tab) asks it to read Fitatu right now, e.g. just after you log a meal.
 
-The sync starts on **20 October 2026**. Days before that keep what you logged in the app's own
-diary; the Food tab still shows them. From 20 October on, Fitatu is used. Each run re-reads the
-last 7 days, so changes you make to recent days in Fitatu come through too. To move the start date,
-change `START_DAY` in `scripts/fitatu_sync.py`.
+It keeps the Fitatu login token (table `fitatu_session`, which only the server can read) and reuses it until it
+expires, so it doesn't log in every 15 minutes. If Fitatu answers "401" it logs in again and retries once; a
+network hiccup is retried once too. When a sync fails, the app shows why and when the last good one was.
 
-Fitatu has no official API, so this uses the private one that Fitatu's own website uses. That
-means:
-- It can break without warning if Fitatu changes their website. When a sync fails, the Food tab
-  says so.
-- Automated access may be against Fitatu's terms of service. It only reads your own diary (and
-  the recipes you planned), a few times a day.
+The sync starts on **20 October 2026**. Days before that keep what was logged in the app's old diary.
 
-## Step 1: Make sure you can log into Fitatu with an email and password
+Fitatu has no official API, so this uses the private one Fitatu's own website uses:
+- It can break without warning if Fitatu changes their website. The app then says so.
+- Automated access may be against Fitatu's terms of service. It only reads your own diary.
 
-If you normally sign in with Google, Apple or Facebook, set a password for your Fitatu account
-first. The sync can't use those sign-in buttons.
+## One-time setup
 
-## Step 2: Add your Fitatu login as GitHub secrets
+### 1. Make sure you can log into Fitatu with an email and password
 
-On github.com, open the repository, then **Settings → Secrets and variables → Actions → New
-repository secret**. Add:
+If you normally sign in with Google, Apple or Facebook, set a password for your Fitatu account first.
+
+### 2. Add your Fitatu login as Supabase secrets
+
+Supabase dashboard → your project → **Edge Functions** → **Secrets** → add:
 
 | Name | Value |
 |---|---|
 | `FITATU_EMAIL` | The email you log into Fitatu with |
 | `FITATU_PASSWORD` | Your Fitatu password |
 
-`SUPABASE_SECRET_KEY` is already there from the Garmin setup (see GARMIN-SETUP.md if not).
+### 3. Turn on the schedule
 
-## Step 3: Run it the first time
+Done by Claude once the secrets are in (it runs `supabase/fitatu-cron.sql`). The tables come from
+`supabase/fitatu.sql`; the function is deployed with:
 
-**Actions** tab → **Fitatu sync** → **Run workflow**. After a minute or two you'll see a ✔ or ✗.
-The log only shows counts, like "read 7 day(s), saved 2 change(s)". It never shows what you ate.
-
-Open the app's Food tab. It should say "Synced from Fitatu … ago" at the top. A run today
-saves nothing, because the sync starts tomorrow.
+```
+supabase functions deploy fitatu-sync --no-verify-jwt
+```
 
 ## If it fails
 
-- **"Fitatu rejected the email or password"**: check the two secrets. If you sign in with
-  Google, Apple or Facebook, see Step 1.
-- **"Could not read a Fitatu day (HTTP …)"**: Fitatu probably changed something. Open an issue
-  or ask Claude to look at `scripts/fitatu_sync.py`.
+The Food tab shows the error:
+- **"Fitatu rejected the email or password"**: check the two secrets (and step 1).
+- **"Could not read a Fitatu day (HTTP …)"**: Fitatu probably changed something. Ask Claude to look at
+  `supabase/functions/fitatu-sync/`.
+- **"Fitatu login is not set up"**: the secrets from step 2 are missing.
 
-## Typing totals in by hand
-
-If Fitatu is wrong for a day, you can still type totals in the cut plan's daily log (Today →
-Food). What you type wins over Fitatu for that day.
+Logs: Supabase dashboard → Edge Functions → fitatu-sync → Logs (only counts and short messages, never food data).
