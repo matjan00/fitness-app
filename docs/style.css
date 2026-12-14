@@ -340,3 +340,25 @@ html, .scroll, .sheet { scrollbar-width: thin; scrollbar-color: var(--field-line
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: var(--field-line); border-radius: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
+
+/* Quiet text tabs: grey words, the picked one white. */
+.seg.qt-tabs { background: none; padding: 0; gap: 22px; justify-content: flex-start; border-radius: 0; }
+.seg.qt-tabs button { flex: none; padding: 8px 0; min-height: 44px; border-radius: 0; background: none; color: var(--text-2); font-weight: 500; font-size: 15px; }
+.seg.qt-tabs button.on { background: none; color: var(--text); }
+
+/* Shared Quiet pieces (also used by Today in cut.css). */
+.qt-pill { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 64px; padding: 0 8px 0 22px; border-radius: 32px; background: var(--accent); color: var(--accent-text); text-align: left; }
+.qt-pill b { font-size: 16px; font-weight: 650; }
+.qt-pill > span > span { font-size: 13px; color: #55575f; }
+.qt-pill:active { transform: scale(.98); }
+.qt-play { width: 48px; height: 48px; border-radius: 24px; background: var(--bg); color: var(--text); display: grid; place-items: center; flex: none; }
+.qt-play svg { width: 18px; height: 18px; fill: currentColor; stroke: none; }
+.qt-ok { --qt-tone: var(--up); --qt-glow: rgba(125, 211, 168, .13); }
+.qt-warn { --qt-tone: var(--gold); --qt-glow: rgba(245, 192, 107, .15); }
+.qt-none { --qt-tone: var(--text-2); }
+.qt-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; margin-top: 26px; text-align: center; }
+.qt-fig b { display: block; font-size: 28px; font-weight: 300; letter-spacing: -.02em; line-height: 1.1; }
+.qt-fig b small { font-size: 15px; color: var(--text-2); font-weight: 400; }
+.qt-fig span { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 3px; }
+.qt-fig span.warn { color: var(--gold); }
+

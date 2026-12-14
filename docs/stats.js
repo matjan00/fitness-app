@@ -7,9 +7,10 @@ import { chart, cssVar, seriesColor, onThemeChange } from './charts.js';
 import { computePRs, PR_KINDS, formatMetric } from './gym-calc.js';
 import { loadDb, exName } from './gym-data.js';
 import { isSetUp, cutSettings } from './cut.js';
-import { emaTrend, trendOn } from './cut-calc.js';
+import { emaTrend, trendOn, projectedWeight } from './cut-calc.js';
+import { startWeight } from './cut.js';
 import { RANGES, addDays } from './stats-calc.js';
-import { weightDays, strengthKept, recentPRs } from './stats-insights.js';
+import { weightDays, strengthKept, recentPRs, lossRate, goalDate } from './stats-insights.js';
 
 export const tab = { id: 'stats', title: 'Stats', icon: 'stats', render };
 export const homeCard = null;
@@ -58,8 +59,9 @@ function render(el) {
   }
   const span = { 7: '7 days', 30: '30 days', 90: '90 days' }[days] || 'year';
   el.innerHTML = `<div class="page-head"><h1>Progress</h1></div>
+    ${heroHtml(g)}
     <div class="stack st-cards">
-      <div class="seg st-range" role="group" aria-label="Range for the charts">${RANGES.map((r) => `<button data-days="${r.days}" class="${r.days === days ? 'on' : ''}">${r.label}</button>`).join('')}</div>
+      <div class="seg qt-tabs st-range" role="group" aria-label="Range for the charts">${RANGES.map((r) => `<button data-days="${r.days}" class="${r.days === days ? 'on' : ''}">${r.label}</button>`).join('')}</div>
       ${chartCard('Body weight', 'st-weight')}
       <h3 class="section-title">Gym progress</h3>
       <div id="st-strength"></div>
@@ -70,6 +72,33 @@ function render(el) {
   for (const f of [drawWeight, drawStrength, drawPRs]) {
     try { f(el, g); } catch (e) { console.error(e); }
   }
+}
+
+// ---------- hero ("Quiet") ----------
+// One big number: how fast the trend moves (kg a week over the last 4 weeks, else 2), coloured against the plan's
+// pace, one line on when the goal is reached at that pace, then trend / lost so far / weeks left.
+function heroHtml(g) {
+  if (!g.weights.length) return '';
+  const r = lossRate(g.weights, g.t);
+  const pace = r.kg4 ?? r.kg2;
+  const cut = g.cut;
+  const goal = cut?.goalWeight;
+  const start = cut ? startWeight(cut) : null;
+  const tone = pace == null || !cut ? 'none' : -pace >= cut.rate * 0.8 ? 'ok' : 'warn';
+  const when = pace != null && goal ? goalDate(r.trend, pace, goal, g.t) : null;
+  const line = pace == null ? 'Pace shows after two weeks of weigh-ins'
+    : !goal ? (pace < 0 ? 'losing' : pace > 0 ? 'gaining' : 'holding')
+      : when ? `${n1(goal)} kg around ${shortDay(when)}` : pace >= 0 ? 'Not heading to the goal at this pace' : 'Goal more than two years out';
+  const weeks = when ? Math.max(0, Math.round((fromDay(when) - fromDay(g.t)) / 6048e5)) : null;
+  const fig = (v, unit, label) => `<div class="qt-fig"><b>${v}${unit && v !== '–' ? `<small> ${unit}</small>` : ''}</b><span>${label}</span></div>`;
+  return `<section class="st-hero qt-${tone}">
+    <p class="st-hpace"><span class="st-hnum">${pace == null ? '–' : n1(Math.abs(pace))}</span><span class="st-hunit">kg / week</span></p>
+    <p class="st-hline">${esc(line)}${cut && pace != null ? ` <span class="muted">· plan ${n1(cut.rate)}</span>` : ''}</p>
+    <div class="qt-figs">
+      ${fig(r.trend == null ? '–' : n1(r.trend), 'kg', 'trend')}
+      ${fig(start && r.trend != null ? n1(Math.max(0, start - r.trend)) : '–', 'kg', 'lost so far')}
+      ${fig(weeks == null ? '–' : weeks, '', weeks === 1 ? 'week to goal' : 'weeks to goal')}
+    </div></section>`;
 }
 
 // ---------- charts ----------
@@ -89,11 +118,17 @@ const base = (labels, datasets, extra = {}) => ({
 const line = (label, data, color, o = {}) => ({ type: 'line', label, data, borderColor: color, backgroundColor: color, borderWidth: 2, pointRadius: 0, tension: 0.3, ...o });
 
 function drawWeight(el, g) {
-  const rows = weightDays(g.weights, g.t, days);
+  const start = g.cut ? startWeight(g.cut) : null;
+  const planOf = start ? (d) => (d >= g.cut.startDate ? projectedWeight(g.cut, start, d) : null) : () => null;
+  const rows = weightDays(g.weights, g.t, days, planOf);
+  const hasPlan = rows.some((r) => r.plan != null);
   if (!empty(el, 'st-weight', rows.some((r) => r.kg != null) ? '' : 'No weigh-ins in this period yet.')) return;
   chart('st-weight', base(rows.map((r) => shortDay(r.day)), [
-    line('Weigh-in', rows.map((r) => r.kg), cssVar('--accent'), { spanGaps: true, tension: 0.2, pointRadius: days > 90 ? 1.5 : 2.5 }),
+    line('Trend', rows.map((r) => r.trend), cssVar('--text'), { spanGaps: true, tension: 0.3, borderWidth: 2.5 }),
+    { ...line('Weigh-in', rows.map((r) => r.kg), cssVar('--text-2'), { spanGaps: false, pointRadius: days > 90 ? 1.5 : 2.5 }), showLine: false },
+    ...(hasPlan ? [line('Plan', rows.map((r) => r.plan), cssVar('--gold'), { borderDash: [5, 5], borderWidth: 1.5, spanGaps: true })] : []),
   ], {
+    legend: hasPlan,
     scales: { y: { beginAtZero: false, grace: '10%' } },
     tooltip: { label: (c) => (c.parsed.y == null ? null : `${n1(c.parsed.y)} kg`) },
   }));

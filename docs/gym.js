@@ -40,14 +40,23 @@ export const tab = { id: 'gym', title: 'Gym', icon: 'gym', render };
 function render(el) {
   if (!SEGS.some(([k]) => k === seg)) seg = 'routines';
   const a = activeWorkout();
-  // With routines, the "Up next" routine card carries the main action; an empty workout is the fallback.
-  const lead = a || !routines().length;
+  const next = a ? null : nextRoutine(routines(), workouts());
+  // Quiet hero: the workout in progress, else the next routine big with its exercises and a white Start pill.
+  const hero = a ? `<button class="qt-pill gx-start gx-resume"><span><b>Resume workout</b><span> · <span data-gx-elapsed>${elapsed(a)}</span></span></span><span class="qt-play">${icon('play')}</span></button>`
+    : next ? `<section class="gx-hero"><p class="small muted">Next${lastLine(next)}</p>
+      <h2 class="gx-hname">${esc(next.name)}</h2>
+      <ul class="gx-hlist">${(next.exercises || []).map((x) => `<li><span class="ellipsis">${esc(exName(x.exercise_id))}</span><span class="muted">${Number(x.sets) || 0} × ${esc(x.reps || '–')}</span></li>`).join('')}</ul>
+      <button class="qt-pill gx-hgo" data-hr="${esc(next.id)}"><span><b>Start</b><span> · ${(next.exercises || []).length} exercises</span></span><span class="qt-play">${icon('play')}</span></button>
+      <button class="link small gx-start gx-empty-start">or start an empty workout</button></section>`
+      : `<button class="qt-pill gx-start"><span><b>Start empty workout</b></span><span class="qt-play">${icon('play')}</span></button>`;
   el.innerHTML = `<div class="page-head"><h1>Gym</h1></div>
-    <button class="${lead ? 'primary' : 'ghost'} block gx-start ${a ? 'gx-resume' : ''}">${icon(a ? 'play' : 'plus')} ${a ? `Resume workout · <span data-gx-elapsed>${elapsed(a)}</span>` : 'Start empty workout'}</button>
-    <div class="seg gx-seg">${SEGS.map(([k, v]) => `<button data-s="${k}" class="${seg === k ? 'on' : ''}">${v}</button>`).join('')}</div>
+    ${hero}
+    <div class="seg qt-tabs gx-seg">${SEGS.map(([k, v]) => `<button data-s="${k}" class="${seg === k ? 'on' : ''}">${v}</button>`).join('')}</div>
     <div class="gx-segbody"></div>`;
   handleImgErrors(el);
   $('.gx-start', el).onclick = () => (activeWorkout() ? openActive() : startWorkout());
+  const hgo = $('.gx-hgo', el);
+  if (hgo) hgo.onclick = () => { const r = store.get(hgo.dataset.hr); if (r) startWorkout(r); };
   $('.gx-seg', el).onclick = (e) => {
     const b = e.target.closest('[data-s]');
     if (!b || b.dataset.s === seg) return;
@@ -81,10 +90,9 @@ function renderRoutines(el) {
   }
   const keys = [...groups.keys()].sort((a, b) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b)));
   const next = activeWorkout() ? null : nextRoutine(rs, workouts());
-  // The "Up next" routine is shown once, at the top, not again in its group.
+  // The next routine is the hero above the tabs, so it isn't listed again here.
   const shown = (k) => groups.get(k).filter((r) => r !== next);
-  el.innerHTML = `${next ? `<h3 class="section-title">Up next</h3>${routineCard(next, true)}` : ''}
-    ${keys.filter((k) => shown(k).length).map((k) => `<h3 class="section-title gx-prog">${icon(k ? 'folder' : 'list')} <span class="grow ellipsis">${esc(k || (keys.length > 1 ? 'Other routines' : 'My routines'))}</span><span class="gx-count">${shown(k).length}</span></h3>
+  el.innerHTML = `${keys.filter((k) => shown(k).length).map((k) => `<h3 class="section-title gx-prog">${icon(k ? 'folder' : 'list')} <span class="grow ellipsis">${esc(k || (keys.length > 1 ? 'Other routines' : 'My routines'))}</span><span class="gx-count">${shown(k).length}</span></h3>
       <div class="stack">${shown(k).map((r) => routineCard(r)).join('')}</div>`).join('')}
     <div class="gx-rtools"><button class="ghost gx-newr">${icon('plus')} New routine</button>
       <button class="ghost gx-starters">${icon('folder')} Starter programs</button></div>`;
@@ -100,6 +108,8 @@ function renderRoutines(el) {
     else editRoutine(r);
   };
 }
+
+const lastLine = (r) => { const d = routineLastUsed(r.id); return d ? ` · last ${esc(relDay(d).toLowerCase())}` : ''; };
 
 function routineCard(r, isNext = false) {
   const ex = r.exercises || [];

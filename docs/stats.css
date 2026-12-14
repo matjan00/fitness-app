@@ -18,3 +18,12 @@
 .st-lift.on { background: var(--card-2); font-weight: 650; }
 .st-lift-num { flex: none; white-space: nowrap; }
 .st-range { margin: 6px 0 2px; }
+/* Progress hero ("Quiet"): the pace, big, with one line on the goal. */
+.st-hero { position: relative; text-align: center; padding: 18px 0 8px; margin-bottom: 18px; isolation: isolate; }
+.st-hero::before { content: ''; position: absolute; z-index: -1; left: 50%; top: -40px; width: 360px; height: 300px; margin-left: -180px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, var(--qt-glow, transparent), transparent); }
+.st-hpace { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
+.st-hnum { font-size: clamp(56px, 18vw, 72px); font-weight: 300; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+.st-hunit { font-size: 15px; color: var(--text-2); }
+.st-hline { margin-top: 12px; font-size: 14px; color: var(--qt-tone); }
+
