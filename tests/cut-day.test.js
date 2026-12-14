@@ -17,20 +17,16 @@ test('rotation never skips: next lift follows the last finished A/B/C workout', 
   assert.equal(liftLetter({ routine_id: 'r1', name: 'x' }, (id) => (id === 'r1' ? 'C' : null)), 'C');
 });
 
-const R = (day) => ({ start: `${day}T07:00:00`, distance_m: 5000 });
-
 test('sessionFor: your pick wins, else what you did, else the suggestion', () => {
-  // nothing done, nothing picked → the bigger gap first (gym 3 vs runs 2)
+  // nothing done, nothing picked → gym (the week still needs sessions)
   const s = sessionFor('2026-10-12');
   assert.equal(s.kind, 'lift');
   assert.equal(s.chosen, false);
   assert.equal(s.routine.name, 'Upper A');
   // picks
-  assert.equal(sessionFor('2026-10-12', { dailies: [{ day: '2026-10-12', train: 'run' }] }).kind, 'lift'); // old run picks are ignored: no running
+  assert.equal(sessionFor('2026-10-12', { dailies: [{ day: '2026-10-12', train: 'run' }] }).kind, 'lift'); // old run picks count as no pick
   assert.equal(sessionFor('2026-10-12', { dailies: [{ day: '2026-10-12', train: 'none' }] }).kind, 'rest');
   assert.equal(sessionFor('2026-10-12', { dailies: [{ day: '2026-10-12', train: 'lift' }] }).chosen, true);
-  // a run (e.g. a Garmin walk recorded as a run) never becomes the day's session
-  assert.equal(sessionFor('2026-10-14', { runs: [R('2026-10-14')] }).choice, 'lift');
   assert.equal(sessionFor('2026-10-14', { workouts: [W('2026-10-12', 'Upper A')], dailies: [{ day: '2026-10-14', train: 'lift' }] }).letter, 'B');
 });
 
@@ -39,7 +35,7 @@ test('weekly goal: 3 gym on any days, judged by whether it still fits', async ()
   // Mon 12 – Sun 18. Gym Mon; as of Wed evening 2 sessions are left for Thu–Sun.
   const src = { workouts: [W('2026-10-12', 'Upper A')] };
   const w = weekTraining('2026-10-14', src);
-  assert.deepEqual([w.lift, w.liftLeft, w.runLeft, w.daysLeft, w.onTrack, w.goal.run], [1, 2, 0, 4, true, 0]);
+  assert.deepEqual([w.lift, w.liftLeft, w.daysLeft, w.onTrack, w.goal.lift], [1, 2, 4, true, 3]);
   // nothing until Friday evening: 3 left, 2 days → behind
   assert.equal(weekTraining('2026-10-16').onTrack, false);
   // exactly enough days still counts as on track; a complete week is complete
@@ -60,7 +56,7 @@ const food = { trackFood: true };
 
 test('day status: the session check is "week on track", not "today\'s planned session"', () => {
   const f = { weight: 73, p: 150, kcal: 1750, steps: 10000, bikeKm: 5, sleep: 7.5 };
-  const onTrack = { lift: 1, run: 0, goal: { lift: 3, run: 0 }, onTrack: true };
+  const onTrack = { lift: 1, goal: { lift: 3 }, onTrack: true };
   assert.equal(dayStatus(f, { kcalTarget: 1750, cfg: food, session: { kind: 'rest' }, week: onTrack }).status, 'green');
   assert.equal(dayStatus(f, { kcalTarget: 1750, cfg: food, session: { kind: 'lift' }, done: false, week: onTrack }).status, 'green'); // skipped, still fine
   assert.equal(dayStatus(f, { kcalTarget: 1750, cfg: food, week: { ...onTrack, onTrack: false } }).status, 'red');
@@ -69,7 +65,7 @@ test('day status: the session check is "week on track", not "today\'s planned se
 test('sessionDone', () => {
   assert.equal(sessionDone('lift', '2026-10-12', { workouts: [W('2026-10-12', 'Upper A')] }), true);
   assert.equal(sessionDone('lift', '2026-10-12', { workouts: [{ started_at: '2026-10-12T10:00:00' }] }), false);
-  assert.equal(sessionDone('easy', '2026-10-13', { runs: [{ start: '2026-10-13T07:00:00' }] }), true);
+  assert.equal(sessionDone('easy', '2026-10-13'), false); // no running sessions any more
   assert.equal(sessionDone('rest', '2026-10-13'), false);
 });
 

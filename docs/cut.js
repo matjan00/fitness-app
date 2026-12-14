@@ -13,7 +13,6 @@ import {
   targetsChanged, daysToGoal, planLength, RESTART_DATE,
 } from './cut-calc.js';
 import { adaptiveTdee } from './cut-flags.js';
-import { stopCutPlan } from './run-plan-ui.js';
 import { dayFacts } from './cut-day.js';
 
 
@@ -105,7 +104,6 @@ export async function syncCutRegime() {
   const c = cutSettings();
   const rev = c.regimeRev || 0;
   if (!c.startDate || rev >= REGIME_REV) return;
-  if (rev < 1) await stopCutPlan();
   const { id, key, ...saved } = store.getConfig('cut', {});
   const { activeKm: _a, activeKmMin: _b, minKm: _c, ...rest } = saved;
   await store.setConfig('cut', { ...rest, sleep: CUT_DEFAULTS.sleep, runsFromCut: false, trackFood: true, steps: CUT_DEFAULTS.steps,
@@ -190,7 +188,6 @@ export function openCutSettings() {
       await saveCut(cut);
       await foodUi.saveSettings({ ...(targets ? { targets } : {}), profile: { ...(fs.profile || {}), sex, age: Math.round(nv('age')) || null, height: Math.round(nv('height')) || null } });
       if (cut.trackFood && targets) await recordTargets({ ...targets, steps: cut.steps }, 'Edited in settings');
-      await stopCutPlan();
       toast('Cut plan saved');
       s.close();
     };

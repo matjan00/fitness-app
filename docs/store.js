@@ -1,10 +1,10 @@
 // Local-first data store.
 //
-// Every item (workout, routine, body weight entry, recipe, meal, run…) is a "record":
+// Every item (workout, routine, body weight entry, daily log…) is a "record":
 //   { id, kind, data, updated_at, deleted }
 // Records live in the phone's IndexedDB so the app works with no signal, and are mirrored in memory
 // for fast synchronous reads. Changes are queued in an "outbox" and pushed to Supabase when online;
-// changes made elsewhere (laptop, the Strava job) are pulled down by comparing the server's synced_at.
+// changes made elsewhere (laptop, the Fitatu / Garmin jobs) are pulled down by comparing the server's synced_at.
 //
 // Public API (items are plain objects: { id, ...data }):
 //   all(kind)            → array of live items of that kind

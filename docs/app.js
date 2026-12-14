@@ -1,6 +1,6 @@
 // App shell: login, bottom tabs, and wiring the feature modules together.
 //
-// Each feature module (gym.js, food.js, run.js) exports:
+// Each feature module (gym.js, food.js) exports:
 //   tab       { id, title, icon, render(el) }       – its bottom tab
 //   homeCard  { order, render(el) } | null          – a card on the Home tab (el is an empty <div>)
 //   meSection { order, render(el) } | null          – a section on the Me / settings screen
@@ -13,17 +13,16 @@ import * as store from './store.js';
 import { setRevealHandler, depth } from './nav.js';
 import * as gym from './gym.js';
 import * as food from './food.js';
-import * as run from './run.js';
 import * as stats from './stats.js';
 import * as me from './me.js';
 import * as cutToday from './cut-today.js';
 import * as update from './update.js';
 import { mountSyncLine } from './sync-line.js';
 
-const modules = [gym, run, food, me, cutToday];
+const modules = [gym, food, me, cutToday];
 const tabs = [
   { id: 'home', title: 'Home', icon: 'home', render: renderHome },
-  gym.tab, run.tab, food.tab, stats.tab,
+  gym.tab, food.tab, stats.tab,
 ];
 let current = local.get('tab', 'home');
 if (!tabs.some((t) => t.id === current)) current = 'home';

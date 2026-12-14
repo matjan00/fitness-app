@@ -62,11 +62,6 @@ export function cleanBodyweight(e) {
   return kg > 0 ? { ...e, kg } : null;
 }
 
-export function cleanRun(r) {
-  if (!isObj(r) || !validDate(r.start)) return null;
-  return { ...r, distance_m: Math.max(0, finite(r.distance_m)) };
-}
-
 // Own recipes and library recipes (both title/ingredients/steps).
 export function cleanRecipe(r) {
   if (!isObj(r)) return null;
@@ -111,7 +106,7 @@ export function cleanTargets(t) {
   return out;
 }
 
-export const CLEANERS = { daily: cleanDaily, checkin: cleanCheckin, targets: cleanTargets, food: cleanFood, workout: cleanWorkout, routine: cleanRoutine, meal: cleanMeal, bodyweight: cleanBodyweight, run: cleanRun, recipe: cleanRecipe, library: cleanRecipe };
+export const CLEANERS = { daily: cleanDaily, checkin: cleanCheckin, targets: cleanTargets, food: cleanFood, workout: cleanWorkout, routine: cleanRoutine, meal: cleanMeal, bodyweight: cleanBodyweight, recipe: cleanRecipe, library: cleanRecipe };
 
 // Clean one loaded item of a kind; kinds without a cleaner only need to be an object.
 export function cleanItem(kind, item) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   weightDays, lossRate, goalDate, nutritionDays, proteinSummary, maintenanceWeeks, strengthKept, setsPerMuscle, recentPRs,
-  habits, runWeeks, trainingLoad, weekVsLast, weekStory, localDay,
+  habits, trainingLoad, weekVsLast, weekStory, localDay,
 } from '../docs/stats-insights.js';
 import { addDays, dayList } from '../docs/stats-calc.js';
 
@@ -79,27 +79,20 @@ test('sets per muscle per week, recent PRs', () => {
   assert.deepEqual(recentPRs(ws, more, '2026-10-01'), [{ day: '2026-10-22', exercise_id: 'bench', kind: 'e1rm', value: 99, prev: 96, n: 2 }]);
 });
 
-test('habits, running weeks with easy pace, training load', () => {
+test('habits, training load', () => {
   const facts = { '2026-10-27': { steps: 12000, sleep: 7.5 }, '2026-10-28': { steps: 8000 } };
   assert.deepEqual(habits('2026-10-28', 3, (d) => facts[d]), { steps: 10000, stepDays: 2, stepsHit: 1, sleep: 7.5, sleepDays: 1, sleep7: 1 });
-  const runs = [
-    { start: '2026-10-27T07:00:00', distance_m: 5000, moving_s: 1800 }, // 6:00/km easy
-    { start: '2026-10-25T07:00:00', distance_m: 5000, moving_s: 1500 },
-    { start: '2026-10-31T07:00:00', distance_m: 14000, moving_s: 5600 }, // long run, not in the pace
-  ];
-  const r = runWeeks(runs, ['2026-10-26']);
-  assert.deepEqual(r, [{ week: '2026-10-26', km: 19, min: 123, runs: 2, pace: 360 }]);
   const ws = [0, 7, 14, 21, 28].map((n) => ({ started_at: `${addDays('2026-10-28', -n)}T10:00:00`, ended_at: `${addDays('2026-10-28', -n)}T11:00:00` }));
-  assert.deepEqual(trainingLoad(ws, [], '2026-10-28'), { last7: 60, usual: 60, ratio: 1 });
+  assert.deepEqual(trainingLoad(ws, '2026-10-28'), { last7: 60, usual: 60, ratio: 1 });
 });
 
 test('this week vs last week and the weekly story', () => {
   const rows = nutritionDays('2026-10-28', 10, (d) => ({ kcal: d >= '2026-10-26' ? 2000 : 2300, p: 150 }));
-  const w = weekVsLast('2026-10-28', { rows, weights: losing('2026-10-28', 20, 85, 0.1), training: () => ({ lift: 2, run: 1, goal: { lift: 3, run: 2 } }) });
+  const w = weekVsLast('2026-10-28', { rows, weights: losing('2026-10-28', 20, 85, 0.1), training: () => ({ lift: 2, goal: { lift: 3 } }) });
   assert.equal(w.now.kcal, 2000);
   assert.equal(w.prev.kcal, 2300);
   assert.equal(w.delta.kcal, -300);
   assert.ok(w.now.trend < 0);
   const s = weekStory({ week: w.now, deficit: 652, proteinHit: 3, proteinDays: 3, lift: { name: 'Bench', change: 1 } });
-  assert.match(s, /^Trend −0\.\d kg · deficit ~650 kcal\/day · protein 3\/3 days · gym 2\/3 · runs 1\/2 · Bench \+1%$/);
+  assert.match(s, /^Trend −0\.\d kg · deficit ~650 kcal\/day · protein 3\/3 days · gym 2\/3 · Bench \+1%$/);
 });

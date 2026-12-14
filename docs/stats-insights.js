@@ -181,33 +181,13 @@ export function habits(end, days, factsOf, stepGoal = 10000) {
   };
 }
 
-// ---------- running ----------
-// Per week: km, minutes, runs and the average pace (s/km) of the EASY runs only - interval, tempo, race and long
-// runs are left out so the pace line shows easy-running fitness, not the mix of run types. typeOf(run) is the Run
-// tab's classification ('easy' | 'recovery' | 'long' | 'tempo' | 'intervals' | 'race' | 'workout'); without it long
-// runs (≥ 1.3 × the usual distance, at least 9 km) are the only ones left out. [{ week, km, min, runs, pace|null }].
-export function runWeeks(runs = [], weeks, typeOf = null) {
-  const ok = runs.filter((r) => r?.start && +r.distance_m > 500 && (+r.moving_s || +r.elapsed_s) > 0 && localDay(r.start));
-  const dists = ok.map((r) => +r.distance_m).sort((a, b) => a - b);
-  const median = dists.length ? dists[Math.floor(dists.length / 2)] : 0;
-  const isLong = (r) => +r.distance_m >= Math.max(9000, median * 1.3);
-  return weeks.map((w) => {
-    const rs = ok.filter((r) => weekOf(localDay(r.start)) === w);
-    const easy = rs.filter((r) => (typeOf ? ['easy', 'recovery'].includes(typeOf(r)) : !isLong(r)));
-    const secs = (r) => +r.moving_s || +r.elapsed_s;
-    const pace = easy.length ? Math.round(easy.reduce((s, r) => s + secs(r), 0) / easy.reduce((s, r) => s + +r.distance_m / 1000, 0)) : null;
-    return { week: w, km: r1(rs.reduce((s, r) => s + +r.distance_m / 1000, 0)), min: Math.round(rs.reduce((s, r) => s + secs(r), 0) / 60), runs: rs.length, pace };
-  });
-}
-
 // ---------- training load ----------
-// Minutes trained (gym sessions + runs) in the last 7 days vs the weekly average of the 4 weeks before.
+// Minutes trained (gym sessions) in the last 7 days vs the weekly average of the 4 weeks before.
 // { last7, usual, ratio } - ratio > 1.3 means a lot more than usual, < 0.8 a lot less. null without history.
-export function trainingLoad(workouts = [], runs = [], day) {
+export function trainingLoad(workouts = [], day) {
   const mins = new Map();
   const add = (d, m) => { if (d && m > 0) mins.set(d, (mins.get(d) || 0) + m); };
   for (const w of workouts) if (w?.started_at && w.ended_at) add(localDay(w.started_at), Math.min(180, (Date.parse(w.ended_at) - Date.parse(w.started_at)) / 60000));
-  for (const r of runs) if (r?.start) add(localDay(r.start), (+r.moving_s || +r.elapsed_s || 0) / 60);
   const sum = (from, to) => [...mins].filter(([d]) => d >= from && d <= to).reduce((s, [, m]) => s + m, 0);
   const last7 = sum(addDays(day, -6), day);
   const before = sum(addDays(day, -34), addDays(day, -7));
@@ -217,8 +197,8 @@ export function trainingLoad(workouts = [], runs = [], day) {
 }
 
 // ---------- this week vs last week ----------
-// src: { rows (nutritionDays covering both weeks), weights, training(weekStart) → { lift, run, goal } }.
-// { now: { kcal, p, trend, lift, run }, prev: {...}, delta: { kcal, p, trend } } - the current week counts days so far.
+// src: { rows (nutritionDays covering both weeks), weights, training(weekStart) → { lift, goal } }.
+// { now: { kcal, p, trend, lift }, prev: {...}, delta: { kcal, p, trend } } - the current week counts days so far.
 export function weekVsLast(day, { rows = [], weights = [], training = () => ({}) } = {}) {
   const tr = emaTrend(weights);
   const one = (from, to) => {
@@ -226,7 +206,7 @@ export function weekVsLast(day, { rows = [], weights = [], training = () => ({})
     const t = training(from);
     const a = trendOn(tr, addDays(from, -1)), b = trendOn(tr, to);
     return { kcal: l.length ? Math.round(mean(l.map((r) => r.kcal))) : null, p: l.length ? Math.round(mean(l.map((r) => r.p))) : null,
-      trend: a != null && b != null ? r2(b - a) : null, lift: t.lift ?? 0, run: t.run ?? 0, goal: t.goal || { lift: 3, run: 2 } };
+      trend: a != null && b != null ? r2(b - a) : null, lift: t.lift ?? 0, goal: t.goal || { lift: 3 } };
   };
   const wk = weekOf(day);
   const now = one(wk, day);
@@ -241,7 +221,7 @@ export function weekStory({ week, deficit = null, proteinHit = null, proteinDays
   if (week?.trend != null) parts.push(`Trend ${week.trend > 0 ? '+' : week.trend < 0 ? '−' : '±'}${Math.abs(week.trend).toFixed(1)} kg`);
   if (deficit != null) parts.push(deficit >= 0 ? `deficit ~${Math.round(deficit / 10) * 10} kcal/day` : `surplus ~${Math.round(-deficit / 10) * 10} kcal/day`);
   if (proteinHit != null && proteinDays) parts.push(`protein ${proteinHit}/${proteinDays} days`);
-  if (week) parts.push(`gym ${week.lift}/${week.goal.lift} · runs ${week.run}/${week.goal.run}`);
+  if (week) parts.push(`gym ${week.lift}/${week.goal.lift}`);
   if (lift) parts.push(`${lift.name} ${lift.change > 0 ? '+' : ''}${lift.change}%`);
   return parts.join(' · ');
 }

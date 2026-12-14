@@ -23,7 +23,7 @@ test('logged day', () => {
   assert.equal(isLogged('2026-10-12', { weights: [], dailies: [{ day: '2026-10-12', minimum: true }], meals: [] }), false);
 });
 
-const base = (over = {}) => ({ weights: [], dailies: [], meals: [], workouts: [], runs: [], ...over });
+const base = (over = {}) => ({ weights: [], dailies: [], meals: [], workouts: [], ...over });
 
 test('red flags: protein, weigh-ins, missed sessions, minimum days, sleep', () => {
   const cfg = { startDate: '2026-10-12', trackFood: true };
@@ -37,7 +37,6 @@ test('red flags: protein, weigh-ins, missed sessions, minimum days, sleep', () =
     weights: days('2026-10-12', 4).map((d) => ({ day: d, kg: 73 })),
     dailies: days('2026-10-12', 3).map((d) => ({ day: d, p: 150, sleepHours: 7.5 })),
     workouts: [W('2026-10-12', 'Upper A'), W('2026-10-14', 'Upper B')],
-    runs: [{ start: '2026-10-13T07:00:00', distance_m: 5000 }],
   });
   assert.deepEqual(redFlags('2026-10-15', good, cfg, 73), []);
   assert.deepEqual(redFlags('2026-10-11', base(), cfg, 73), []); // before the start
@@ -66,10 +65,10 @@ test('travel days are not held against you', () => {
   const cfg = { startDate: '2026-10-12' };
   const dailies = ['2026-10-12', '2026-10-13', '2026-10-14'].map((d) => ({ day: d, travel: true }));
   const weights = ['2026-10-12', '2026-10-13', '2026-10-14'].map((d) => ({ day: d, kg: 73 }));
-  const f = redFlags('2026-10-15', { weights, dailies, meals: [], workouts: [], runs: [] }, cfg, 73).map((x) => x.key);
+  const f = redFlags('2026-10-15', { weights, dailies, meals: [], workouts: [] }, cfg, 73).map((x) => x.key);
   assert.ok(!f.includes('protein'));
   // the goal stays 3 gym, so by Saturday with Mon–Wed away and nothing done, 3 sessions in 2 days is behind
-  assert.ok(redFlags('2026-10-17', { weights, dailies, meals: [], workouts: [], runs: [] }, cfg, 73).some((x) => x.key === 'missed'));
+  assert.ok(redFlags('2026-10-17', { weights, dailies, meals: [], workouts: [] }, cfg, 73).some((x) => x.key === 'missed'));
 });
 
 test('red flags: training is judged on the week, not on fixed days', () => {
@@ -82,7 +81,7 @@ test('red flags: training is judged on the week, not on fixed days', () => {
   // two done on Mon/Tue: one left for Thu–Sun → fine, whichever days they were
   const two = base({ weights, workouts: [W('2026-10-13', 'Upper A'), W('2026-10-12', 'Upper B')] });
   assert.ok(!redFlags('2026-10-15', two, cfg, 73).some((x) => x.key === 'missed'));
-  // next week: last week ended at 2 gym → flagged as short, no runs mentioned
+  // next week: last week ended at 2 gym → flagged as short
   const f = redFlags('2026-10-20', two, cfg, 73).find((x) => x.key === 'missed');
   assert.match(f.text, /Last week.*gym 2\/3$/);
 });

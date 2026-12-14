@@ -6,7 +6,7 @@ import * as store from './store.js';
 import { push, sheet } from './nav.js';
 import { startWorkout } from './gym-workout.js';
 import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, syncCutTargets, syncCutGoal, syncCutRegime, syncCutRestart, startWeight, isSetUp } from './cut.js';
-import { PLAN, PROGRAM_NAME, EASY_PACE, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight } from './cut-calc.js';
+import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight } from './cut-calc.js';
 import { redFlags, isLogged } from './cut-flags.js';
 import { liftDayExtra, sessionFor, sessionDone, dayFacts, dayStatus, handStepsPatch, streak, minimumDaysInWeek, weekTraining, weekCardio, TRAIN_CHOICES, SESSION_LABEL } from './cut-day.js';
 
@@ -17,7 +17,7 @@ const routineCut = (id) => store.get(id)?.cut || null;
 export function sources() {
   return {
     weights: store.all('bodyweight'), dailies: store.all('daily'), // food: only the totals typed in (dailies)
-    workouts: store.all('workout'), runs: store.all('run'), routineCut,
+    workouts: store.all('workout'), routineCut,
   };
 }
 export async function saveDaily(day, patch) {
@@ -32,7 +32,7 @@ async function saveWeight(day, kg) {
 // Status of any day (shared with the streaks).
 export function statusOf(day, src = sources(), cfg = cutSettings(), kcalTarget = currentTargets(cfg).kcal) {
   const f = dayFacts(day, src);
-  const session = sessionFor(day, { workouts: src.workouts, runs: src.runs, routineCut, dailies: src.dailies });
+  const session = sessionFor(day, { workouts: src.workouts, routineCut, dailies: src.dailies });
   const done = sessionDone(session.kind, day, src);
   const week = weekTraining(day, src);
   const cardio = weekCardio(day, { dailies: src.dailies, goal: cfg.cardioWeek });
@@ -91,43 +91,6 @@ function editItem(key, day, f) {
   ], async (v) => { await daily({ kcal: v.kcal, p: v.p, c: v.c, f: v.f }); }, `Type the whole day's totals in the evening. Targets: ${n0(currentTargets().kcal || 0)} kcal ± ${cutSettings().kcalBand}, protein at least ${cutSettings().proteinMin} g.`);
 }
 
-// ---------- runs ----------
-const parsePace = (t) => { const [m, s] = String(t).split(':').map(Number); return m * 60 + (s || 0); };
-const fmtPace = (secs) => { const t = Math.round(secs); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
-const paceSecs = (r) => { const km = (+r.distance_m || 0) / 1000; const s = +r.moving_s || +r.elapsed_s || 0; return km > 0 && s > 0 ? s / km : null; };
-function todaysRun() {
-  const d = today();
-  return store.all('run').filter((r) => r.start && new Date(r.start).toDateString() === new Date(`${d}T12:00`).toDateString())
-    .sort((a, b) => (+b.distance_m || 0) - (+a.distance_m || 0))[0] || null;
-}
-// Manual run entry; `kind` is today's plan session (tempo, easy…) or null from the Run tab.
-export function logRun(kind = null) {
-  push((el, s) => {
-    el.innerHTML = sheet({ title: kind ? `Log ${SESSION_LABEL[kind].toLowerCase()}` : 'Log a run', body: `<form class="form ct-entry">
-      <div class="form-row"><label>Distance (km)<input name="km" inputmode="decimal" autocomplete="off"></label>
-      <label>Time (mm:ss or h:mm:ss)<input name="t" inputmode="text" placeholder="32:30" autocomplete="off"></label></div>
-      <label>Day<input type="date" name="day" value="${today()}" max="${today()}"></label>
-      <p class="small muted ct-pace">&nbsp;</p>
-      <div class="sheet-actions" style="margin-top:10px"><button type="button" class="ghost" data-a="no">Cancel</button><button type="submit" class="primary">Save</button></div></form>` });
-    const form = $('form', el);
-    const secs = () => { const p = form.t.value.trim().split(':').map(Number); if (p.some((x) => !Number.isFinite(x))) return 0; return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p.length === 2 ? p[0] * 60 + p[1] : p[0] * 60; };
-    form.oninput = () => { const km = parseNum(form.km.value); const t = secs(); $('.ct-pace', el).textContent = km > 0 && t > 0 ? `Pace ${fmtPace(t / km)}/km` : ' '; };
-    setTimeout(() => form.km.focus(), 250);
-    $('[data-a=no]', el).onclick = () => s.close();
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const km = parseNum(form.km.value), t = secs();
-      if (!(km > 0 && t > 0)) { toast('Enter distance and time'); return; }
-      // Today: it just finished. Another day: mid-morning that day, so it never lands on the wrong date.
-      const day = form.day.value || today();
-      const start = day === today() ? new Date(Date.now() - t * 1000) : new Date(`${day}T10:00:00`);
-      await store.put('run', { name: kind ? SESSION_LABEL[kind] : 'Run', type: 'running', sport: 'running', manual: true, start: start.toISOString(), distance_m: Math.round(km * 1000), moving_s: t, elapsed_s: t });
-      toast('Run saved');
-      s.close();
-    };
-  }, { sheet: true });
-}
-
 // ---------- day type: normal / minimum / travel ----------
 function dayTypeHtml(f, st, minUsed) {
   const type = f.travel ? 'travel' : f.minimum ? 'minimum' : 'normal';
@@ -184,9 +147,9 @@ function planTravel() {
 function trainingHtml(st, day, src) {
   const w = st.week; // counts include today
   const freeToday = !st.done && !sessionDone('lift', day, src);
-  const need = w.liftLeft + w.runLeft;
+  const need = w.liftLeft;
   const days = w.daysLeft + (freeToday ? 1 : 0);
-  const sum = `Gym ${w.lift}/${w.goal.lift}${w.goal.run ? ` · runs ${w.run}/${w.goal.run}` : ''}`;
+  const sum = `Gym ${w.lift}/${w.goal.lift}`;
   const line = w.complete ? `${sum} · week done`
     : need <= days ? `${sum} · ${need} to go in ${days} day${days === 1 ? '' : 's'}, on track`
       : `${sum} · ${need} to go but only ${days} day${days === 1 ? '' : 's'} left`;
@@ -214,8 +177,7 @@ function cardioHtml(st, day, src) {
     <p class="tiny ${w.left > days ? 'warn' : 'muted'} ct-weekline">${esc(line)}</p>`;
 }
 
-function sessionBlock(sess, done, wk) {
-  const plan = PLAN[Math.min(Math.max(wk, 1), PLAN.length) - 1];
+function sessionBlock(sess, done) {
   if (sess.kind === 'lift') {
     const r = sess.routine;
     // A different workout than the rotation's next one still counts for the week; say which one it was.
@@ -226,17 +188,6 @@ function sessionBlock(sess, done, wk) {
     return `<div class="ct-sess"><div class="row between"><b>${esc(r.name)}</b>${done ? `<span class="pill up">${icon('check')} Done</span>` : ''}</div>
       <p class="small muted">${r.exercises.length} exercises · ${esc(r.exercises.filter((x) => x.kind === 'main').map((x) => x.name).join(', '))}</p>
       ${done ? '' : `<button class="primary block" id="ct-start" style="margin-top:10px">${icon('play')} Start ${esc(r.name)}</button>`}</div>`;
-  }
-  if (sess.kind === 'easy' || sess.kind === 'quality') {
-    const txt = sess.kind === 'easy' ? `${plan?.easyMin || 35} min @ ${EASY_PACE}` : `10 min warm-up · ${plan?.quality.text || ''} · 10 min cool-down`;
-    const run = done ? todaysRun() : null;
-    const target = sess.kind === 'easy' ? '6:45' : plan?.quality.pace;
-    const pace = run ? paceSecs(run) : null;
-    const vs = pace && target ? pace - parsePace(target) : null;
-    return `<div class="ct-sess"><div class="row between"><b>${SESSION_LABEL[sess.kind]}</b>${done ? `<span class="pill up">${icon('check')} Done</span>` : ''}</div>
-      <p class="small muted">${esc(txt)}</p>
-      ${run ? `<p class="small" style="margin-top:6px">${n1((+run.distance_m || 0) / 1000)} km · ${fmtPace(pace)}/km average${vs != null ? ` · ${sess.kind === 'easy' ? (vs > 0 ? 'easy enough' : `${fmtPace(-vs)} faster than easy pace`) : `${vs <= 0 ? `${fmtPace(-vs)} faster` : `${fmtPace(vs)} slower`} than ${target}/km (whole run incl. warm-up)`}` : ''}</p>`
-        : `<button class="ghost block" id="ct-logrun" style="margin-top:10px">${icon('plus')} Log run by hand</button><p class="tiny muted" style="margin-top:4px">Garmin runs appear by themselves after the next sync.</p>`}</div>`;
   }
   const note = { steps: 'No session — hit your steps.', travel: cutSettings().trackFood ? 'Weigh in this morning. Calories and steps are optional, roughly is fine.' : 'Weigh in this morning. Steps are optional.' }[sess.kind] || 'No session today. Hit your steps.';
   return `<div class="ct-sess"><b>${SESSION_LABEL[sess.kind]}</b><p class="small muted">${note}</p></div>`;
@@ -314,7 +265,7 @@ function render(el) {
     ${flags.length ? `<details class="ct-flags"><summary>${icon('flag')} ${flags.length === 1 ? esc(flags[0].text) : `${flags.length} things to fix`}</summary>
       ${flags.length > 1 ? flags.map((x) => `<p>${esc(x.text)}</p>`).join('') : ''}</details>` : ''}
     ${wk > 0 && !f.travel ? trainingHtml(st, day, src) : ''}
-    ${wk > 0 ? sessionBlock(st.session, st.done, wk) : ''}
+    ${wk > 0 ? sessionBlock(st.session, st.done) : ''}
     ${wk > 0 && !f.travel ? cardioHtml(st, day, src) : ''}
     <div class="row between" style="margin:14px 0 4px"><h3 class="ct-sub">Today</h3><span class="pill ${stCls}">${stLabel}</span></div>
     <div class="list">
@@ -338,7 +289,6 @@ function render(el) {
   $$('.ct-cardio button', el).forEach((b) => { b.onclick = () => saveDaily(day, { cardio: b.dataset.v === 'true' }); });
   $('#ct-trip', el).onclick = planTravel;
   $('#ct-yday', el).onclick = () => openDay(addDays(day, -1));
-  $('#ct-logrun', el)?.addEventListener('click', () => logRun(st.session.kind));
   $('#ct-start', el)?.addEventListener('click', async () => {
     await syncCutRoutines();
     let r = store.all('routine').find((x) => x.program === PROGRAM_NAME && x.cut === st.session.letter);

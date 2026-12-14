@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayList, weekOf, weekList, weeksFor, dailyNutrition, weeklyNutrition, averageLogged, weightSeries, runWeekly, gymWeekly } from '../docs/stats-calc.js';
+import { dayList, weekOf, weekList, weeksFor, dailyNutrition, weeklyNutrition, averageLogged, weightSeries, gymWeekly } from '../docs/stats-calc.js';
 
 test('dayList / weekOf / weekList', () => {
   assert.deepEqual(dayList('2026-03-02', 3), ['2026-02-28', '2026-03-01', '2026-03-02']);
@@ -50,17 +50,9 @@ test('weightSeries filters to range but averages over earlier entries', () => {
   assert.deepEqual(weightSeries([], '2026-10-02', 7), []);
 });
 
-test('runWeekly and gymWeekly bucket by week', () => {
-  const r = runWeekly([
-    { start: '2026-10-01T10:00:00', distance_m: 5000 },
-    { start: '2026-09-30T10:00:00', distance_m: 3000 },
-    { start: '2026-09-20T10:00:00', distance_m: 10000 },
-    { start: '2026-09-30T10:00:00', distance_m: 0 },
-  ], '2026-10-02', 2);
-  assert.deepEqual(r.map((x) => [x.week, x.km, x.runs]), [['2026-09-21', 0, 0], ['2026-09-28', 8, 2]]);
+test('gymWeekly buckets by week', () => {
   const g = gymWeekly([{ started_at: '2026-10-01T18:00:00', v: 1000 }, { started_at: '2026-10-02T18:00:00', v: 500 }], '2026-10-02', 2, (w) => w.v);
   assert.deepEqual(g.map((x) => [x.sessions, x.volume]), [[0, 0], [2, 1500]]);
-  assert.equal(runWeekly(undefined, '2026-10-02', 2).length, 2);
 });
 
 test('1-year range collapses to ~53 weekly averages (one point per week, not per day)', () => {

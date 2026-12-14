@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cleanItem, cleanWorkout, cleanRoutine, cleanMeal, cleanRun, cleanBodyweight, cleanRecipe, cleanFood } from '../docs/sanitize.js';
+import { cleanItem, cleanWorkout, cleanRoutine, cleanMeal, cleanBodyweight, cleanRecipe, cleanFood } from '../docs/sanitize.js';
 import { workoutVolume, workoutSetCount, bestSet, computePRs, lastSessions, recentUse } from '../docs/gym-calc.js';
-import { dailyNutrition, weightSeries, runWeekly, gymWeekly } from '../docs/stats-calc.js';
+import { dailyNutrition, weightSeries, gymWeekly } from '../docs/stats-calc.js';
 
 const junk = [null, undefined, 0, 'x', 7, [], true];
 
@@ -35,15 +35,13 @@ test('cleanRoutine: defaults for name/order/exercise fields', () => {
   assert.deepEqual(cleanRoutine({ exercises: 'x' }).exercises, []);
 });
 
-test('cleanMeal / cleanBodyweight / cleanRun', () => {
+test('cleanMeal / cleanBodyweight', () => {
   assert.equal(cleanMeal({ day: 'x' }), null);
   assert.equal(cleanMeal({ kcal: 5 }), null);
   const m = cleanMeal({ day: '2026-03-01', kcal: 'abc', p: '12', c: null, f: undefined, food: 'x', source: [] });
   assert.deepEqual([m.kcal, m.p, m.c, m.f, m.food, m.source], [0, 12, 0, 0, null, null]);
   assert.equal(cleanBodyweight({ day: '2026-03-01', kg: 'abc' }), null);
   assert.equal(cleanBodyweight({ day: '2026-03-01', kg: '80.5' }).kg, 80.5);
-  assert.equal(cleanRun({ start: 'bad', distance_m: 5 }), null);
-  assert.equal(cleanRun({ start: '2026-03-01T08:00:00Z', distance_m: 'x' }).distance_m, 0);
 });
 
 test('cleanRecipe / cleanFood', () => {
@@ -77,8 +75,6 @@ test('stats-calc survives malformed inputs', () => {
   assert.deepEqual(ws.map((x) => x.kg), [70, 72]);
   assert.equal(ws[1].avg, 71);
   assert.deepEqual(weightSeries('x', '2026-03-02', 5), []);
-  assert.equal(runWeekly([null, { start: 'bad', distance_m: 5000 }, { start: '2026-03-02T08:00:00Z', distance_m: '5000' }, 4], '2026-03-02', 4).reduce((a, r) => a + r.km, 0), 5);
-  assert.equal(runWeekly(null, '2026-03-02', 4).length, 4);
   const g = gymWeekly([null, { started_at: 'bad' }, { started_at: '2026-03-02T08:00:00Z', exercises: 3 }], '2026-03-02', 4, workoutVolume);
   assert.equal(g.reduce((a, r) => a + r.sessions, 0), 1);
   assert.equal(gymWeekly(undefined, '2026-03-02', 4).length, 4);

@@ -73,19 +73,6 @@ export function weightSeries(entries = [], end, days) {
   }).filter((e) => e.day >= from && e.day <= end);
 }
 
-// Running: kind 'run' records {start, distance_m} → km per week.
-export function runWeekly(runs = [], end, weeks) {
-  const list = weekList(end, weeks);
-  const rows = new Map(list.map((w) => [w, { week: w, km: 0, runs: 0 }]));
-  for (let r of Array.isArray(runs) ? runs : []) {
-    if (!r?.start || !(Number(r.distance_m) > 0) || !Number.isFinite(Date.parse(r.start))) continue;
-    r = { ...r, distance_m: Number(r.distance_m) };
-    const row = rows.get(weekOf(dayOf(new Date(r.start))));
-    if (row) { row.km += r.distance_m / 1000; row.runs++; }
-  }
-  return list.map((w) => rows.get(w));
-}
-
 // Gym: kind 'workout' records → sessions and volume (kg) per week. `volumeOf(workout)` is injected (gym-calc.workoutVolume).
 export function gymWeekly(workouts = [], end, weeks, volumeOf = () => 0) {
   const list = weekList(end, weeks);

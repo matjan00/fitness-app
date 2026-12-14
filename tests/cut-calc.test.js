@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  PLAN, ROUTINES, ROUTINES_REV, MAIN_LIFTS, routineRecords, weekNumber, startWeightFrom, targetWeight, planWeeks,
+  ROUTINES, ROUTINES_REV, MAIN_LIFTS, routineRecords, weekNumber, startWeightFrom, targetWeight, planWeeks,
   projectedWeight, daysToGoal, planLength, emaTrend, trendOn, targetsChanged,
 } from '../docs/cut-calc.js';
 
@@ -27,11 +27,6 @@ test('routines match Part 1 (A/B/C, sets × reps, rest)', () => {
   assert.equal(recs[0].program, 'Cut 11 weeks');
   assert.deepEqual(recs[0].exercises[0], { exercise_id: 'Leverage_Chest_Press', sets: 4, reps: '6-10', kg: null, rest: 150 });
   assert.equal(recs[0].rev, ROUTINES_REV);
-});
-
-test('run schedule has 13 weeks and no deload weeks', () => {
-  assert.equal(PLAN.length, 13);
-  assert.equal(PLAN.some((w) => w.deload || /deload/i.test(`${w.phase} ${w.focus} ${w.quality.text}`)), false);
 });
 
 test('the plan is as long as the goal takes', () => {

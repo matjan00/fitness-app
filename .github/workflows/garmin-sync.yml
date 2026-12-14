@@ -31,7 +31,7 @@ jobs:
       - name: Run unit tests (no network)
         run: python scripts/test_garmin_sync.py -v
 
-      - name: Sync Garmin runs and sleep
+      - name: Sync Garmin sleep
         env:
           REPLACE_TYPED_SLEEP: ${{ inputs.replace_typed_sleep }}
           GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}

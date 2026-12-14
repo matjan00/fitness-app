@@ -5,7 +5,6 @@ import { $, esc, icon, toast, local, niceDate, niceTime, errorCard, friendlyErro
 import * as store from './store.js';
 import * as gym from './gym.js';
 import * as food from './food.js';
-import * as run from './run.js';
 import * as cut from './cut.js';
 import * as update from './update.js';
 import { push, page } from './nav.js';
@@ -22,6 +21,7 @@ export const homeCard = null;
 function render(el, head = true) {
   el.innerHTML = `${head ? '<div class="page-head"><h1>Me</h1></div>' : ''}<div id="me-sections" class="stack"></div>
     <h3 class="section-title">Account &amp; sync</h3><div class="card" id="me-sync"></div>
+    <p class="tiny muted" id="me-garmin" style="margin:8px 4px 0"></p>
     <h3 class="section-title">Backup</h3>
     <div class="card stack-sm">
       <p class="small muted">Download everything as one file, or restore from such a file.</p>
@@ -37,13 +37,14 @@ function render(el, head = true) {
   renderVersion($('#me-version', el));
 
   const wrap = $('#me-sections', el);
-  [cut, gym, run, food].map((m) => m.meSection).filter(Boolean).sort((a, b) => a.order - b.order).forEach((s) => {
+  [cut, gym, food].map((m) => m.meSection).filter(Boolean).sort((a, b) => a.order - b.order).forEach((s) => {
     const d = document.createElement('div');
     wrap.append(d);
     try { s.render(d); } catch (e) { console.error(e); d.innerHTML = errorCard('This section', e); }
   });
 
   renderSync($('#me-sync', el));
+  $('#me-garmin', el).textContent = garminText(store.all('garmin-status')[0]);
 
   $('#me-export', el).onclick = () => {
     const blob = new Blob([JSON.stringify(store.exportAll())], { type: 'application/json' });
@@ -82,6 +83,13 @@ function renderVersion(box, status = '') {
       renderVersion(box, "Couldn't check — are you online?");
     }
   };
+}
+
+// Sleep comes from the Garmin watch (scripts/garmin_sync.py, every 3 hours).
+function garminText(st) {
+  if (!st) return 'Sleep from Garmin: not synced yet.';
+  if (st.last_error) return `Sleep from Garmin: sync problem (${st.last_error})`;
+  return st.last_sync_at ? `Sleep synced from Garmin every 3 hours · last ${niceDate(st.last_sync_at)} ${niceTime(st.last_sync_at)}` : 'Sleep from Garmin: not synced yet.';
 }
 
 async function renderSync(box) {

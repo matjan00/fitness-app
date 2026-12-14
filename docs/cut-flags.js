@@ -36,7 +36,7 @@ export function adaptiveTdee(day, { weights = [], kcalOf = () => null, window = 
 export const isLogged = (day, src) => dayFacts(day, src).logged;
 
 // ---------- red flags ----------
-// src: { weights, dailies, meals, workouts, runs, routineCut }, cfg: cut settings, start: start weight.
+// src: { weights, dailies, workouts, routineCut }, cfg: cut settings, start: start weight.
 // Returns [{ key, text }] (empty when all is well). `day` is today; today itself is never held against you.
 export function redFlags(day, src, cfg = {}, start = null) {
   const c = { ...CUT_DEFAULTS, ...cfg };
@@ -47,15 +47,15 @@ export function redFlags(day, src, cfg = {}, start = null) {
 
   // Training: 3 gym a week on any days. Flag this week once the goal no longer fits in the days left
   // (today still counts as a day left), else last week if it ended short. Weeks that began before the plan don't count.
-  const wsrc = { workouts: src.workouts || [], runs: src.runs || [], dailies: src.dailies || [] };
+  const wsrc = { workouts: src.workouts || [], dailies: src.dailies || [] };
   // Same basis as the Today card: sessions done today count, and today is still a free day until one is done.
   const sofar = weekTraining(day, { ...wsrc, through: day });
-  const freeToday = !sessionDone('lift', day, wsrc) && !sessionDone('easy', day, wsrc)
+  const freeToday = !sessionDone('lift', day, wsrc)
     && !wsrc.dailies.some((x) => x && x.day === day && x.travel === true);
   const daysLeft = sofar.daysLeft + (freeToday ? 1 : 0);
-  const now = { ...sofar, daysLeft, onTrack: sofar.liftLeft + sofar.runLeft <= daysLeft };
+  const now = { ...sofar, daysLeft, onTrack: sofar.liftLeft <= daysLeft };
   const last = weekTraining(addDays(weekOf(day), -7), { ...wsrc, through: addDays(weekOf(day), -1) });
-  const short = (w) => `gym ${w.lift}/${w.goal.lift}${w.goal.run ? `, runs ${w.run}/${w.goal.run}` : ''}`;
+  const short = (w) => `gym ${w.lift}/${w.goal.lift}`;
   if (weekOf(day) >= c.startDate && !now.onTrack) {
     flags.push({ key: 'missed', text: `Behind on training: ${short(now)} with ${now.daysLeft} day${now.daysLeft === 1 ? '' : 's'} left this week` });
   } else if (addDays(weekOf(day), -7) >= c.startDate && !last.complete) {

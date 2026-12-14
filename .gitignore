@@ -6,3 +6,4 @@ scripts/.food-usda/
 supabase/.temp/
 scripts/library/.out/
 .impeccable/
+__pycache__/
