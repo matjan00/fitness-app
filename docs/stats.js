@@ -50,14 +50,14 @@ function render(el) {
   if (!dbAsked) { dbAsked = true; loadDb().then(() => { if (el.isConnected) render(el); }).catch(() => {}); }
   const g = gather();
   if (!g.weights.length && !g.workouts.length) {
-    el.innerHTML = `<div class="page-head"><h1>Stats</h1></div><div class="card empty"><h2>Nothing to show yet</h2>
+    el.innerHTML = `<div class="page-head"><h1>Progress</h1></div><div class="card empty"><h2>Nothing to show yet</h2>
       <p class="small" style="margin:6px 0 14px">Weigh in or record a workout - your weight and strength appear here.</p>
       <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap"><button class="primary" data-go="gym">Start a workout</button></div></div>`;
     $$('[data-go]', el).forEach((b) => { b.onclick = () => window.showTab(b.dataset.go); });
     return;
   }
   const span = { 7: '7 days', 30: '30 days', 90: '90 days' }[days] || 'year';
-  el.innerHTML = `<div class="page-head"><h1>Stats</h1></div>
+  el.innerHTML = `<div class="page-head"><h1>Progress</h1></div>
     <div class="stack st-cards">
       <div class="seg st-range" role="group" aria-label="Range for the charts">${RANGES.map((r) => `<button data-days="${r.days}" class="${r.days === days ? 'on' : ''}">${r.label}</button>`).join('')}</div>
       ${chartCard('Body weight', 'st-weight')}

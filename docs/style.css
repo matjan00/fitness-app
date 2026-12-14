@@ -1,84 +1,51 @@
 /* Shared design system. Feature styles live in gym.css / food.css / stats.css / cut.css. */
-/* Fit, v43 design: a dark-first, numbers-first tracker in the category's own language (Hevy-class craft).
-   Neutral ground, one confident blue for actions and selection, green only for done/good, amber for
-   attention, red only for destructive or genuinely off-track. Figures are heavy and tabular, labels small and grey.
-   Every text pairing below is 4.5:1+ on --card and --bg in both themes; --field-line is 3:1+ on --card. */
+/* Fit, "Quiet" design (v80): a premium, minimal dark tracker. Near-black ground, no card borders, big light
+   figures (Geist 300), small grey labels, one white pill for the main action. Colour is kept for status and data:
+   soft green = done/good, amber = attention, coral = off-track. One theme, dark, whatever the phone setting.
+   Every text pairing is 4.5:1+ on --bg and --card. */
 :root {
-  --bg: #f2f2f6;
-  --card: #ffffff;
-  --card-2: #efeff3;
-  --text: #0f0f12;
-  --text-2: #4e4e57;
-  --text-3: #686872;
-  --line: #e3e3e8;
-  --field-line: #8d8d96;
-  --accent: #2563eb;           /* actions, selection: one blue */
-  --accent-soft: #e7eefd;
-  --accent-text: #ffffff;
-  --accent-ink: #1d4fd0;       /* blue as text: links, active tab, selected labels */
-  --on-color: #ffffff;         /* text/icons on a saturated data or status fill */
-  --focus: #2563eb;
-  --down-ink: #b91c1c;
-  /* Sections share the one accent; colour is kept for data and status. */
+  --bg: #08090b;
+  --card: #111216;             /* barely lifted surface, no border */
+  --card-2: #1c1d22;           /* tracks, fields, segmented controls */
+  --text: #f5f5f7;
+  --text-2: #8b8d98;
+  --text-3: #80828d;
+  --line: #1c1d22;
+  --field-line: #4a4c55;
+  --accent: #f5f5f7;           /* the main action is a white pill */
+  --accent-soft: #1c1d22;
+  --accent-text: #08090b;
+  --accent-ink: #f5f5f7;       /* links, active tab, selected labels */
+  --on-color: #08090b;
+  --focus: #f5c06b;
+  --down-ink: #f2a39b;
   --gym: var(--accent);
   --gym-soft: var(--accent-soft);
   --run: var(--accent);
   --run-soft: var(--accent-soft);
   --food: var(--accent);
   --food-soft: var(--accent-soft);
-  --protein: #d02f68;
-  --carbs: #2f6fd6;
-  --fat: #a86400;
-  --up: #15803d;
-  --up-soft: #e2f5e9;
-  --down: #c81e1e;
-  --down-soft: #fdeceb;
-  --gold: #9a5b00;
-  --gold-soft: #fcf0d9;
-  --radius: 14px;
-  --radius-sm: 10px;
+  --protein: #f29ab8;
+  --carbs: #8fb3ff;
+  --fat: #d9b98a;
+  --up: #7dd3a8;
+  --up-soft: #13251c;
+  --down: #f2877e;
+  --down-soft: #2e1614;
+  --gold: #f5c06b;
+  --gold-soft: #2a2213;
+  --radius: 18px;
+  --radius-sm: 12px;
   --shadow: none;
-  /* The "hero" surface (live workout banner, run week, workout complete) stays dark in both themes. */
-  --hero: #131316;
-  --hero-text: #ffffff;
-  --hero-ink: #0f0f12;         /* text on a --hero-text (white) button inside a hero */
-  --hero-muted: #a9a9b3;
-  --hero-tile: rgba(255, 255, 255, .08);
+  --hero: #111216;
+  --hero-text: #f5f5f7;
+  --hero-ink: #08090b;
+  --hero-muted: #8b8d98;
+  --hero-tile: rgba(255, 255, 255, .06);
   --hero-shadow: none;
   --tabbar-h: 64px;
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #000000;
-    --card: #1c1c1e;
-    --card-2: #2a2a2e;
-    --text: #f4f4f6;
-    --text-2: #a8a8b1;
-    --text-3: #8c8c95;
-    --line: #2e2e33;
-    --field-line: #6a6a73;
-    --accent: #2f6df0;
-    --accent-soft: #142449;
-    --accent-text: #ffffff;
-    --accent-ink: #7aa7ff;
-    --on-color: #0b0b0c;
-    --focus: #7aa7ff;
-    --down-ink: #fca5a5;
-    --protein: #f472a0;
-    --carbs: #6ea0ff;
-    --fat: #f0b54a;
-    --up: #34d27b;
-    --up-soft: #0e2a1b;
-    --down: #f87171;
-    --down-soft: #3a1515;
-    --gold: #fbbf24;
-    --gold-soft: #2e2410;
-    --hero: #1b1b1e;
-    --hero-shadow: inset 0 0 0 1px #2c2c31;
-    color-scheme: dark;
-  }
+  --font: "Geist", -apple-system, BlinkMacSystemFont, Roboto, "Segoe UI", system-ui, sans-serif;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -94,8 +61,8 @@ body {
 body.has-screen { overflow: hidden; }
 [hidden] { display: none !important; }
 h1, h2, h3 { margin: 0; line-height: 1.2; letter-spacing: -.01em; }
-h1 { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
-h2 { font-size: 17px; font-weight: 700; }
+h1 { font-size: 30px; font-weight: 400; letter-spacing: -.03em; }
+h2 { font-size: 17px; font-weight: 600; }
 h3 { font-size: 15px; font-weight: 650; }
 /* Figures line up: tabular digits wherever numbers are read or compared. */
 b, strong, input, .stat, .pill, .chip, .sub, .tiny, .small, .ct-val, time { font-variant-numeric: tabular-nums; }
@@ -168,7 +135,7 @@ img { max-width: 100%; }
   border-top: 1px solid var(--line);
 }
 #tabbar button { display: grid; place-items: center; align-content: center; gap: 3px; min-width: 0; color: var(--text-2); font-size: 11.5px; font-weight: 600; transition: color .15s; }
-#tabbar button.on { color: var(--accent-ink); font-weight: 700; }
+#tabbar button.on { color: var(--text); font-weight: 600; }
 #tabbar button svg { width: 26px; height: 26px; transition: transform .12s; }
 #tabbar button.on svg { stroke-width: 2.4; }
 #tabbar button:active svg { transform: scale(.9); }
@@ -185,22 +152,22 @@ img { max-width: 100%; }
 .stack > .card + .card, .stack-sm > .card + .card { margin-top: 0; }
 .card.flat { box-shadow: none; background: var(--card-2); }
 .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-.card-head h2 { font-size: 17px; font-weight: 750; }
+.card-head h2 { font-size: 17px; font-weight: 600; }
 .card-head .link { font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; padding: 0 2px; margin: -12px 0; }
 .hero { background: var(--hero); color: var(--hero-text); border-radius: var(--radius); padding: 18px; box-shadow: var(--hero-shadow); }
 .hero .muted { color: var(--hero-muted); }
-.section-title { font-size: 17px; font-weight: 750; color: var(--text); margin: 24px 2px 10px; }
+.section-title { font-size: 15px; font-weight: 600; color: var(--text); margin: 24px 2px 10px; }
 .empty { text-align: center; padding: 28px 16px; color: var(--text-2); }
 .empty svg { width: 40px; height: 40px; color: var(--text-3); margin-bottom: 8px; }
 
 /* Stat row: a big heavy figure over a small grey label, columns split by hairlines, no tiles. */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 0; }
-.stat { padding: 2px 12px; border-left: 1px solid var(--line); min-width: 0; }
+.stat { padding: 2px 12px; min-width: 0; }
 .stat:first-child { border-left: 0; padding-left: 0; }
 .hero .stat { border-color: rgba(255, 255, 255, .12); }
-.stat b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat b { display: block; font-size: 26px; font-weight: 300; letter-spacing: -.03em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat span { display: block; font-size: 12.5px; color: var(--text-2); margin-top: 1px; }
-.stat b small { font-size: 14px; font-weight: 650; color: var(--text-2); letter-spacing: 0; }
+.stat b small { font-size: 14px; font-weight: 400; color: var(--text-2); letter-spacing: 0; }
 .hero .stat span { color: var(--hero-muted); }
 
 .list { display: grid; }

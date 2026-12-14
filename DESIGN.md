@@ -219,6 +219,14 @@ components:
     size: "44px"
 ---
 
+> **Current direction: "Quiet" (v80, chosen 2026-12-14).** This replaces the Gym-Floor Scoreboard look below; where they differ, Quiet wins and the tokens live in `docs/style.css :root`.
+> - One dark theme whatever the phone setting: ground `#08090b`, barely lifted surface `#111216` (no borders, no shadows), tracks/fields `#1c1d22`, ink `#f5f5f7`, muted `#8b8d98`.
+> - Main action = a white pill (`#f5f5f7` on `#08090b`); no blue. Status only: soft green `#7dd3a8` good/done, amber `#f5c06b` attention, coral `#f2877e` off-track. Macros: protein `#f29ab8`, carbs `#8fb3ff`, fat `#d9b98a`.
+> - Type: Geist (Google Fonts, falls back to the system font offline). Figures are large and light (300), labels 12.5 px muted. Headings 400–600, never 800.
+> - Today: one ring (trend weight from start to goal) with the number inside and one plan line, a soft radial glow tinted by status, three figures, one dot per check of the day, the next workout as a white pill; logging lives below it.
+> - Tabs: Today · Gym · Progress; settings from the corner icon.
+
+
 # Design System: Fit
 
 ## Overview

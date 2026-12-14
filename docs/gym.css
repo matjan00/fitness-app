@@ -118,7 +118,7 @@
 .gx-rbtn { padding: 10px 14px; border-radius: 12px; background: var(--card-2); font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
 .gx-rbtn.skip { background: var(--accent); color: var(--accent-text); }
 .gx-rest-mid { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--gym); }
-.gx-rest-mid b { font-size: 26px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.gx-rest-mid b { font-size: 30px; font-weight: 300; color: var(--text); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
 
 /* banner above the tab bar */
 .gx-banner {
@@ -135,7 +135,7 @@ body:has(#banner:not([hidden])) #view { padding-bottom: calc(var(--tabbar-h) + 9
 
 /* ---------- finish summary ---------- */
 .gx-sumhero { position: relative; overflow: hidden; text-align: center; padding: 26px 16px 18px; }
-.gx-sumhero h2 { font-size: 24px; font-weight: 800; margin-top: 12px; position: relative; }
+.gx-sumhero h2 { font-size: 28px; font-weight: 300; margin-top: 12px; position: relative; }
 .gx-sumhero > p { margin: 4px 0 16px; position: relative; }
 .gx-sumhero .stats { position: relative; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .gx-sumhero .stat b { font-size: 17px; white-space: nowrap; }

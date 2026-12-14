@@ -20,17 +20,15 @@ import * as update from './update.js';
 import { mountSyncLine } from './sync-line.js';
 
 const modules = [gym, food, me, cutToday];
+// Today · Gym · Progress. Food lives on Today (synced from Fitatu); settings and body data open from the corner icon.
 const tabs = [
-  { id: 'home', title: 'Home', icon: 'home', render: renderHome },
-  gym.tab, food.tab, stats.tab,
+  { id: 'home', title: 'Today', icon: 'home', render: renderHome },
+  gym.tab, { ...stats.tab, title: 'Progress' },
 ];
+// Cards shown on Today: only the cut plan's day (the gym and food cards were folded into it).
+const TODAY_CARDS = [cutToday];
 let current = local.get('tab', 'home');
 if (!tabs.some((t) => t.id === current)) current = 'home';
-
-function greeting() {
-  const h = new Date().getHours();
-  return h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
-}
 
 // Home shows an "Update" card when the website has a newer version (see update.js).
 async function checkForUpdate() {
@@ -40,8 +38,7 @@ async function checkForUpdate() {
 }
 
 function renderHome(el) {
-  el.innerHTML = `<div class="page-head"><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    <h1>${greeting()}</h1>
+  el.innerHTML = `<div class="page-head today-head"><p class="muted">${new Date().toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
     <button class="sync-line" id="app-sync" hidden></button>
     <button class="icon-btn me-btn" id="app-me" aria-label="Settings">${icon('me')}</button></div>
     ${update.newerVersion() ? `<div class="card update-card"><div class="grow"><b>New version available</b>
@@ -52,7 +49,7 @@ function renderHome(el) {
   mountSyncLine($('#app-sync', el), store);
   $('#app-update', el)?.addEventListener('click', (e) => { e.currentTarget.disabled = true; update.applyUpdate(); });
   const wrap = $('.home-cards', el);
-  modules.map((m) => m.homeCard).filter(Boolean).sort((a, b) => a.order - b.order).forEach((c) => {
+  TODAY_CARDS.map((m) => m.homeCard).filter(Boolean).sort((a, b) => a.order - b.order).forEach((c) => {
     const d = document.createElement('div');
     wrap.append(d);
     try { c.render(d); } catch (e) { console.error(e); d.innerHTML = errorCard('This card', e); }

@@ -8,7 +8,7 @@ import { push, sheet } from './nav.js';
 import * as fitatu from './fitatu.js';
 import { startWorkout } from './gym-workout.js';
 import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, startWeight, isSetUp } from './cut.js';
-import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight, planChecks } from './cut-calc.js';
+import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight, planChecks, projectedWeight } from './cut-calc.js';
 import { redFlags, isLogged } from './cut-flags.js';
 import { sessionFor, sessionDone, dayFacts, dayStatus, handStepsPatch, streak, weekTraining, weekCardio, TRAIN_CHOICES, SESSION_LABEL } from './cut-day.js';
 
@@ -183,41 +183,60 @@ function cardioHtml(st, day, src) {
     <p class="tiny ${w.left > days ? 'warn' : 'muted'} ct-weekline">${esc(line)}</p>`;
 }
 
-function sessionBlock(sess, done) {
-  if (sess.kind === 'lift') {
-    const r = sess.routine;
-    // A different workout than the rotation's next one still counts for the week; say which one it was.
-    if (done && sess.did && sess.did.letter !== sess.letter) {
-      return `<div class="ct-sess"><div class="row between"><b>${esc(sess.did.name)}</b><span class="pill up">${icon('check')} Done</span></div>
-        <p class="small muted">Counts toward this week's gym sessions. Next in the rotation: ${esc(r.name)}.</p></div>`;
-    }
-    return `<div class="ct-sess"><div class="row between"><b>${esc(r.name)}</b>${done ? `<span class="pill up">${icon('check')} Done</span>` : ''}</div>
-      <p class="small muted">${r.exercises.length} exercises · ${esc(r.exercises.filter((x) => x.kind === 'main').map((x) => x.name).join(', '))}</p>
-      ${done ? '' : `<button class="primary block" id="ct-start" style="margin-top:10px">${icon('play')} Start ${esc(r.name)}</button>`}</div>`;
-  }
-  const note = { travel: 'Weigh in this morning. Calories roughly on target if you can; steps are optional.' }[sess.kind] || 'No session today. Hit your steps.';
-  return `<div class="ct-sess"><b>${SESSION_LABEL[sess.kind]}</b><p class="small muted">${note}</p></div>`;
-}
-
-// The day at a glance, right under the title: calories and protein still to eat (steps and sleep when there are
-// no food targets), and the weight trend.
-function headStats(f, tg, trend) {
+// ---------- the hero ("Quiet" design) ----------
+// One ring: how far the trend weight has come from the start to the goal, the trend in the middle, and one line
+// on the plan. Under it three figures (calories and protein still to eat, sleep), one dot per check of the day
+// and the next workout as a white pill.
+const RING_R = 118;
+const RING_C = 2 * Math.PI * RING_R;
+function heroHtml({ c, f, st, tg, trend, start, day, wk, len }) {
   const kg = trend ?? f.weight;
-  const weight = `<div class="stat"><b>${kg == null ? '–' : `${n1(kg)}<small> kg</small>`}</b><span>${trend != null ? 'trend weight' : 'weight'}</span></div>`;
-  if (!tg.kcal && !tg.p) {
-    return `<div class="stats ct-headstats">
-    <div class="stat"><b class="${f.steps != null && f.steps >= cutSettings().steps ? 'up' : ''}">${f.steps == null ? '–' : n0(f.steps)}</b><span>of ${n0(cutSettings().steps)} steps</span></div>
-    <div class="stat"><b>${f.sleep == null ? '–' : `${n1(f.sleep)}<small> h</small>`}</b><span>sleep</span></div>
-    ${weight}
-  </div>`;
-  }
+  const plan = start ? projectedWeight(c, start, day) : null;
+  const diff = kg != null && plan != null ? Math.round((kg - plan) * 10) / 10 : null;
+  const tone = diff == null ? 'none' : diff > 0.2 ? 'warn' : 'ok';
+  const planLine = wk === 0 ? `Starts in ${daysBetween(day, c.startDate)} day${daysBetween(day, c.startDate) === 1 ? '' : 's'}`
+    : diff == null ? 'Weigh in to see the plan'
+      : diff > 0.2 ? `${n1(diff)} kg behind plan` : diff < -0.2 ? `${n1(-diff)} kg ahead of plan` : 'On plan';
+  const frac = start && kg != null && start > c.goalWeight ? Math.min(1, Math.max(0, (start - kg) / (start - c.goalWeight))) : 0;
+  const toGo = kg != null ? Math.max(0, kg - c.goalWeight) : null;
   const kcalLeft = tg.kcal ? tg.kcal - (f.kcal || 0) : null;
   const pLeft = tg.p ? Math.max(0, tg.p - (f.p || 0)) : null;
-  return `<div class="stats ct-headstats">
-    <div class="stat"><b class="${kcalLeft != null && kcalLeft < 0 ? 'warn' : ''}">${kcalLeft == null ? '–' : n0(Math.abs(kcalLeft))}</b><span>${kcalLeft != null && kcalLeft < 0 ? 'kcal over' : 'kcal left'}</span></div>
-    <div class="stat"><b>${pLeft == null ? '–' : `${n0(pLeft)}<small> g</small>`}</b><span>protein left</span></div>
-    ${weight}
-  </div>`;
+  const on = planChecks(c);
+  const fig = (val, unit, label, cls = '') => `<div class="qt-fig"><b>${val}${unit && val !== '–' ? `<small> ${unit}</small>` : ''}</b><span class="${cls}">${label}</span></div>`;
+  const sleepCls = f.sleep == null ? '' : on.sleep && f.sleep < c.sleep ? 'warn' : '';
+  const dots = st.checks.map((x) => `<span class="qt-dot ${x.ok ? 'ok' : x.warn ? 'warn' : ''}" title="${esc(x.label)}"></span>`).join('');
+  return `<section class="qt-hero qt-${tone}">
+    <div class="qt-ring">
+      <svg viewBox="0 0 260 260" role="img" aria-label="${kg != null ? `${n1(kg)} kg, ${Math.round(frac * 100)}% of the way to ${n1(c.goalWeight)} kg` : 'No weigh-ins yet'}">
+        <circle cx="130" cy="130" r="${RING_R}" class="qt-track"/>
+        <circle cx="130" cy="130" r="${RING_R}" class="qt-arc" stroke-dasharray="${(RING_C * frac).toFixed(1)} ${RING_C.toFixed(1)}" transform="rotate(-90 130 130)"/>
+      </svg>
+      <button class="qt-center" id="ct-plan" aria-label="The plan">
+        <span class="qt-kg">${kg == null ? '–' : n1(kg)}</span>
+        <span class="qt-sub">${kg == null ? 'no weigh-in yet' : `kg${toGo ? ` · ${n1(toGo)} to go` : ' · at goal'}`}</span>
+        <span class="qt-plan">${esc(planLine)}</span>
+      </button>
+    </div>
+    <div class="qt-figs">
+      ${fig(kcalLeft == null ? '–' : n0(Math.abs(kcalLeft)), '', kcalLeft != null && kcalLeft < 0 ? 'kcal over' : 'kcal left', kcalLeft != null && kcalLeft < 0 ? 'warn' : '')}
+      ${fig(pLeft == null ? '–' : n0(pLeft), 'g', 'protein to go')}
+      ${fig(f.sleep == null ? '–' : n1(f.sleep), 'h', 'sleep', sleepCls)}
+    </div>
+    ${dots ? `<button class="qt-dots" id="ct-day" aria-label="Today's checks: ${st.checks.filter((x) => x.ok).length} of ${st.checks.length} met. Open the day">${dots}</button>` : ''}
+    <p class="qt-week tiny muted">${wk > 0 && len ? `Week ${wk} of ${len} · ` : ''}goal ${n1(c.goalWeight)} kg${STATUS[st.status] && st.status !== 'open' && st.status !== 'none' ? ` · ${STATUS[st.status][0].toLowerCase()}` : ''}</p>
+  </section>`;
+}
+
+// The next workout as a white pill (a plain line once it's done or on a day without training).
+function nextHtml(st) {
+  const w = st.week;
+  const count = `gym ${w.lift} of ${w.goal.lift}`;
+  const sess = st.session;
+  if (sess.kind === 'lift' && !st.done) {
+    return `<button class="qt-pill" id="ct-start"><span><b>${esc(sess.routine.name)}</b><span> · ${count}</span></span><span class="qt-play">${icon('play')}</span></button>`;
+  }
+  const what = sess.kind === 'lift' ? `${icon('check')} ${esc(sess.did?.name || sess.routine?.name || 'Workout')} done` : sess.kind === 'travel' ? 'Travel day' : 'No training today';
+  return `<p class="qt-next">${what} · ${count}</p>`;
 }
 
 function render(el) {
@@ -241,8 +260,6 @@ function render(el) {
   const len = planLength(start, c.goalWeight, c.rate);
   const inWeeks = wk >= 1 && (!len || wk <= len); // inside the plan's weeks (length unknown until the first weigh-in)
   const left = inWeeks ? daysToGoal(c.startDate, day, len) : null;
-  const head = wk === 0 ? `Starts in ${daysBetween(day, c.startDate)} day${daysBetween(day, c.startDate) === 1 ? '' : 's'}`
-    : inWeeks ? `Week ${wk}${len ? ` of ${len}` : ''}` : `Week ${wk} · plan finished`;
 
   // streaks (only days since the start count)
   const inPlan = (d) => d >= c.startDate;
@@ -264,16 +281,14 @@ function render(el) {
   };
   const food = f.kcal == null && f.p == null ? v(null) : `${f.kcal == null ? '–' : n0(f.kcal)} kcal · P ${f.p == null ? '–' : n0(f.p)}`;
 
-  el.innerHTML = `<div class="card ct-today">
-    <div class="card-head"><div><h2>${head}</h2><p class="tiny muted">${wk > 0 && left != null ? `${left} day${left === 1 ? '' : 's'} to goal · ` : ''}goal ${n1(c.goalWeight)} kg</p></div>
-      <button class="link" id="ct-plan">Plan</button></div>
-    ${headStats(f, tg, trend)}
+  el.innerHTML = `${heroHtml({ c, f, st, tg, trend, start, day, wk, len })}
+    ${wk > 0 ? nextHtml(st) : ''}
+    <div class="ct-today">
     ${flags.length ? `<details class="ct-flags"><summary>${icon('flag')} ${flags.length === 1 ? esc(flags[0].text) : `${flags.length} things to fix`}</summary>
       ${flags.length > 1 ? flags.map((x) => `<p>${esc(x.text)}</p>`).join('') : ''}</details>` : ''}
     ${wk > 0 && !f.travel ? trainingHtml(st, day, src) : ''}
-    ${wk > 0 ? sessionBlock(st.session, st.done) : ''}
     ${wk > 0 && !f.travel ? cardioHtml(st, day, src) : ''}
-    <div class="row between" style="margin:14px 0 4px"><h3 class="ct-sub">Today</h3><span class="pill ${stCls}">${stLabel}</span></div>
+    <div class="row between" style="margin:22px 0 4px"><h3 class="ct-sub">Log today</h3><span class="pill ${stCls}">${stLabel}</span></div>
     <div class="list">
       ${row('weight', 'Weight', v(f.weight == null ? null : n1(f.weight), ' kg'), trend != null ? `trend ${n1(trend)} kg${inWeeks && start ? ` · target ${n1(targetWeight(start, c.goalWeight, c.rate, wk))} by ${new Date(`${addDays(c.startDate, wk * 7 - 1)}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' })}` : ''}` : '', f.weight != null)}
       ${row('sleep', 'Sleep', v(f.sleep == null ? null : n1(f.sleep), ' h'), '', f.sleep != null)}
@@ -289,6 +304,7 @@ function render(el) {
     </div></div>`;
 
   $('#ct-plan', el).onclick = openPlan;
+  $('#ct-day', el)?.addEventListener('click', () => openDay(day));
   $$('.ct-item', el).forEach((b) => { b.onclick = () => editItem(b.dataset.k, day, f); });
   bindDayType(el, day);
   $$('.ct-train button', el).forEach((b) => { b.onclick = () => saveDaily(day, { train: b.dataset.v }); });

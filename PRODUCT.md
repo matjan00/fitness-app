@@ -25,7 +25,7 @@ A personal, rule-based coach built for exactly one training life: a cut with 3 u
 - Vanilla JS ES modules + plain CSS in `docs/`, served by GitHub Pages; no build step. Service worker; `node scripts/release.cjs` bumps the version.
 - Supabase for login + sync; works offline / local-only.
 - Tests: `node --test` (must stay green).
-- UI copy stays in English. Light and dark themes follow the phone setting.
+- UI copy stays in English. One dark theme ("Quiet", see DESIGN.md).
 - The live workout logger's layout (set rows, rest bar, inputs) is kept structurally; it may be restyled.
 
 ## Brand Commitments
@@ -42,4 +42,4 @@ Real personal data lives in the user's account. No testimonials or external clai
 4. Never lose or silently change the user's data.
 
 ## Accessibility & Inclusion
-WCAG AA contrast in both themes; respect reduced motion; 44px touch targets in the core loops.
+WCAG AA contrast; respect reduced motion; 44px touch targets in the core loops.
