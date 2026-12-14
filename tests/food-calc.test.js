@@ -22,6 +22,16 @@ test('Fitatu day totals replace the old diary for that day only', () => {
   assert.deepEqual(foodEntries([null, { kcal: 5 }], [null]), []);
 });
 
+test('a day corrected by hand wins over Fitatu and the old diary', () => {
+  const fitatu = [{ day: '2026-11-20', kcal: 2100, p: 160, c: 210, f: 65 }, { day: '2026-11-21', kcal: 1950, p: 140, c: 200, f: 60 }];
+  const dailies = [{ day: '2026-11-20', kcal: 1900, p: 130 }, { day: '2026-11-21', steps: 9000 }, { day: '2026-11-22', p: 120 }, null];
+  const e = foodEntries(fitatu, [{ day: '2026-11-22', kcal: 500 }], dailies);
+  const of = (d) => e.filter((x) => x.day === d);
+  assert.deepEqual(of('2026-11-20'), [{ day: '2026-11-20', kcal: 1900, p: 130, c: 0, f: 0, hand: true }]);
+  assert.equal(of('2026-11-21')[0].fitatu, true);     // steps only: not a food correction
+  assert.deepEqual(of('2026-11-22').map((x) => [x.kcal, x.p, x.hand]), [[0, 120, true]]); // the old diary loses too
+});
+
 test('Mifflin-St Jeor BMR and targets', () => {
   assert.equal(bmr({ sex: 'male', age: 30, height: 180, weight: 80 }), 1780);
   assert.equal(bmr({ sex: 'female', age: 30, height: 165, weight: 60 }), 1320.25);

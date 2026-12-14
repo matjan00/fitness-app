@@ -12,12 +12,22 @@ export function sumEntries(entries = []) {
   return entries.reduce((acc, e) => addMacros(acc, e), { kcal: 0, p: 0, c: 0, f: 0 });
 }
 
-// What was eaten, as {day, kcal, p, c, f} entries: one per day synced from Fitatu ('fitatu-day'
-// records), plus the old in-app diary entries ('meal' records) for days Fitatu has nothing for.
-export function foodEntries(fitatuDays = [], meals = []) {
-  const synced = new Map();
-  for (const d of fitatuDays) if (d && d.day) synced.set(d.day, { day: d.day, kcal: +d.kcal || 0, p: +d.p || 0, c: +d.c || 0, f: +d.f || 0, fitatu: true });
-  return [...synced.values(), ...meals.filter((m) => m && m.day && !synced.has(m.day))];
+const numOrNull = (x) => (x == null || x === '' || !Number.isFinite(+x) ? null : +x);
+
+// A day's totals corrected by hand (daily record kcal/p/c/f, only for when Fitatu is wrong), or null.
+export function handFood(d) {
+  if (!d || (numOrNull(d.kcal) == null && numOrNull(d.p) == null)) return null;
+  return { day: d.day, kcal: numOrNull(d.kcal) ?? 0, p: numOrNull(d.p) ?? 0, c: numOrNull(d.c) ?? 0, f: numOrNull(d.f) ?? 0, hand: true };
+}
+
+// What was eaten, as {day, kcal, p, c, f} entries. One source per day, in this order: totals corrected by hand
+// ('daily' records), then the day synced from Fitatu ('fitatu-day' records), then the old in-app diary entries
+// ('meal' records, from before the Fitatu sync).
+export function foodEntries(fitatuDays = [], meals = [], dailies = []) {
+  const byDay = new Map();
+  for (const d of dailies) { const h = d && d.day ? handFood(d) : null; if (h) byDay.set(d.day, h); }
+  for (const d of fitatuDays) if (d && d.day && !byDay.has(d.day)) byDay.set(d.day, { day: d.day, kcal: +d.kcal || 0, p: +d.p || 0, c: +d.c || 0, f: +d.f || 0, fitatu: true });
+  return [...byDay.values(), ...meals.filter((m) => m && m.day && !byDay.has(m.day))];
 }
 
 // ---------- targets ----------

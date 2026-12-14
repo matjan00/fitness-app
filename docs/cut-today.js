@@ -4,6 +4,7 @@
 import { $, $$, esc, icon, toast, today, n0, n1, parseNum, addDays, local } from './util.js';
 import * as store from './store.js';
 import { push, sheet } from './nav.js';
+import * as fitatu from './fitatu.js';
 import { startWorkout } from './gym-workout.js';
 import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, syncCutTargets, syncCutGoal, syncCutRegime, syncCutRestart, startWeight, isSetUp } from './cut.js';
 import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight } from './cut-calc.js';
@@ -16,7 +17,7 @@ const STATUS = { green: ['Green day', 'up'], yellow: ['Yellow day', 'gold'], red
 const routineCut = (id) => store.get(id)?.cut || null;
 export function sources() {
   return {
-    weights: store.all('bodyweight'), dailies: store.all('daily'), // food: only the totals typed in (dailies)
+    weights: store.all('bodyweight'), dailies: store.all('daily'), foods: store.all('fitatu-day'), // food: Fitatu, or totals corrected by hand
     workouts: store.all('workout'), routineCut,
   };
 }
@@ -42,15 +43,18 @@ export function statusOf(day, src = sources(), cfg = cutSettings(), kcalTarget =
 
 // ---------- quick entry sheets ----------
 // fields: [{ name, label, value, mode }]; onSave(values) gets numbers (or null for empty fields).
-function entrySheet(title, fields, onSave, note = '') {
+// extra: optional { label, run(sheet) } button above the fields.
+function entrySheet(title, fields, onSave, note = '', extra = null) {
   push((el, s) => {
     el.innerHTML = sheet({ title, body: `<form class="form ct-entry">
       ${note ? `<p class="small muted">${esc(note)}</p>` : ''}
+      ${extra ? `<button type="button" class="ghost block" data-a="extra" style="margin:4px 0 12px">${icon('sync')} ${esc(extra.label)}</button>` : ''}
       <div class="form-row">${fields.map((f) => `<label>${esc(f.label)}<input name="${f.name}" inputmode="${f.mode || 'decimal'}" value="${esc(f.value ?? '')}" autocomplete="off"></label>`).join('')}</div>
       <div class="sheet-actions" style="margin-top:14px"><button type="button" class="ghost" data-a="no">Cancel</button><button type="submit" class="primary">Save</button></div></form>` });
     const form = $('form', el);
     setTimeout(() => form.elements[0]?.focus(), 250);
     $('[data-a=no]', el).onclick = () => s.close();
+    $('[data-a=extra]', el)?.addEventListener('click', (e) => extra.run(s, e.currentTarget));
     form.onsubmit = async (e) => {
       e.preventDefault();
       const v = Object.fromEntries(fields.map((f) => [f.name, parseNum(form.elements[f.name].value)]));
@@ -84,11 +88,22 @@ function editItem(key, day, f) {
       await daily(handStepsPatch(cur, v.n == null ? null : Math.round(v.n)));
     }, note);
   }
-  // food: the day's totals, typed in by hand each evening (nothing is synced in)
-  return entrySheet('Food totals', [
-    { name: 'kcal', label: 'Calories (kcal)', value: f.kcal, mode: 'numeric' }, { name: 'p', label: 'Protein (g)', value: f.p, mode: 'numeric' },
-    { name: 'c', label: 'Carbs (g)', value: f.c, mode: 'numeric' }, { name: 'f', label: 'Fat (g)', value: f.f, mode: 'numeric' },
-  ], async (v) => { await daily({ kcal: v.kcal, p: v.p, c: v.c, f: v.f }); }, `Type the whole day's totals in the evening. Targets: ${n0(currentTargets().kcal || 0)} kcal ± ${cutSettings().kcalBand}, protein at least ${cutSettings().proteinMin} g.`);
+  // food: logged in Fitatu and synced in; the fields only correct a day Fitatu got wrong (empty = use Fitatu)
+  const hand = f.foodSource === 'hand';
+  const fit = store.all('fitatu-day').find((x) => x.day === day);
+  const fromFitatu = fit ? `Fitatu: ${n0(fit.kcal)} kcal · P ${n0(fit.p)} g · C ${n0(fit.c)} g · F ${n0(fit.f)} g.` : 'Nothing from Fitatu for this day.';
+  return entrySheet('Food', [
+    { name: 'kcal', label: 'Calories (kcal)', value: hand ? f.kcal : null, mode: 'numeric' }, { name: 'p', label: 'Protein (g)', value: hand ? f.p : null, mode: 'numeric' },
+    { name: 'c', label: 'Carbs (g)', value: hand ? f.c : null, mode: 'numeric' }, { name: 'f', label: 'Fat (g)', value: hand ? f.f : null, mode: 'numeric' },
+  ], async (v) => { await daily({ kcal: v.kcal, p: v.p, c: v.c, f: v.f }); },
+  `Log food in Fitatu; it syncs here every 15 minutes. ${fromFitatu} Fill these in only if Fitatu is wrong for this day; empty fields use Fitatu.`,
+  { label: 'Refresh from Fitatu', run: async (s, btn) => {
+    btn.disabled = true;
+    const r = await fitatu.refresh();
+    if (!r.ok) { toast(r.error, 5000); btn.disabled = false; return; }
+    toast('Fitatu synced');
+    s.close();
+  } });
 }
 
 // ---------- day type: normal / minimum / travel ----------
@@ -272,7 +287,7 @@ function render(el) {
       ${row('weight', 'Weight', v(f.weight == null ? null : n1(f.weight), ' kg'), trend != null ? `trend ${n1(trend)} kg${inWeeks && start ? ` · target ${n1(targetWeight(start, c.goalWeight, c.rate, wk))} by ${new Date(`${addDays(c.startDate, wk * 7 - 1)}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' })}` : ''}` : '', f.weight != null)}
       ${row('sleep', 'Sleep', v(f.sleep == null ? null : n1(f.sleep), ' h'), '', f.sleep != null)}
       ${row('steps', 'Steps', v(f.steps == null ? null : n0(f.steps)), f.stepsPhone != null && f.stepsExtra ? `phone ${n0(f.stepsPhone)} + ${n0(f.stepsExtra)} by hand · goal ${n0(c.steps)}` : `Phone's count arrives the next morning · tap to add steps by hand`, f.steps != null)}
-      ${c.trackFood ? row('food', 'Food', food, f.kcal == null && f.p == null ? 'Type the day’s totals in the evening' : '', f.kcal != null || f.p != null) : ''}
+      ${c.trackFood ? row('food', 'Food', food, foodSub(f), f.kcal != null || f.p != null) : ''}
     </div>
     ${dayTypeHtml(f, st, minUsed)}
     <div class="row between ct-links"><button class="link small" id="ct-yday">Edit yesterday</button><button class="link small" id="ct-trip">Plan travel days</button></div>
@@ -349,8 +364,16 @@ export function init() {
   scheduleReminders();
 }
 
+// Food row subtitle: where the numbers come from and how fresh Fitatu is.
+function foodSub(f) {
+  if (f.foodSource === 'hand') return 'Corrected by hand · tap to use Fitatu again';
+  const fr = fitatu.freshness();
+  if (fr.state === 'error' || fr.state === 'none') return fr.text;
+  return f.foodSource === 'fitatu' ? fr.text : `Log food in Fitatu · ${fr.text}`;
+}
+
 // ---------- reminders ----------
-// Morning: weigh-in. Evening: food totals and sleep. Shown as a prompt when the app opens; as a phone
+// Morning: weigh-in. Evening: food (from Fitatu) and sleep. Shown as a prompt when the app opens; as a phone
 // notification at 8:00 and 21:00 when switched on (only while the app is open or in the background —
 // a web app can't wake itself up once the phone has closed it).
 function reminderText(day = today(), hour = new Date().getHours()) {
@@ -358,7 +381,7 @@ function reminderText(day = today(), hour = new Date().getHours()) {
   const f = dayFacts(day, sources());
   if (hour >= 5 && hour < 12 && f.weight == null) return 'Morning weigh-in: after the bathroom, before food.';
   if (hour >= 19) {
-    const miss = [cutSettings().trackFood && f.kcal == null && 'food', f.sleep == null && 'sleep'].filter(Boolean);
+    const miss = [cutSettings().trackFood && f.kcal == null && 'food (log it in Fitatu)', f.sleep == null && 'sleep'].filter(Boolean);
     if (miss.length) return `Evening log: ${miss.join(', ')} still missing for today.`;
   }
   return '';

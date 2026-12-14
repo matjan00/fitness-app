@@ -54,7 +54,8 @@ function renderDiary(box) {
   const logged = dayEntries.length > 0;
   const leftK = t ? t.kcal - sum.kcal : 0;
   const leftP = t?.p ? t.p - sum.p : 0;
-  const oldDiary = logged && !dayEntries[0].fitatu;
+  const oldDiary = logged && !dayEntries[0].fitatu && !dayEntries[0].hand;
+  const byHand = logged && dayEntries[0].hand;
   box.innerHTML = `
     ${syncLine()}
     <div class="fd-daynav">
@@ -72,6 +73,7 @@ function renderDiary(box) {
         </div></div>
       ${!logged ? `<p class="small muted" style="margin-top:10px">Nothing logged in Fitatu for this day${day === today() ? ' yet' : ''}.</p>` : ''}
       ${oldDiary ? '<p class="tiny muted" style="margin-top:10px">From the old in-app diary, before the Fitatu sync.</p>' : ''}
+      ${byHand ? '<p class="tiny muted" style="margin-top:10px">Corrected by hand on Home → Food. Clear it there to use Fitatu again.</p>' : ''}
       ${t && logged ? `<div class="row between fd-left" style="margin-top:10px"><span class="small"><b>${leftK >= 0 ? `${n0(leftK)} kcal left` : `${n0(-leftK)} kcal over`}</b>${t.p ? ` · <b class="fd-p">${leftP > 0 ? `${n0(leftP)} g protein to go` : 'protein target hit'}</b>` : ''}</span>
         <button class="link small" id="fd-edittargets">Targets</button></div>` : ''}
       ${!t ? `<button class="soft block" id="fd-settargets" style="margin-top:12px">${icon('fire')} Set your daily targets</button>` : ''}

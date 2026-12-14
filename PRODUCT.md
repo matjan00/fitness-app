@@ -7,19 +7,18 @@
 web
 
 ## Users
-One person: the owner and developer (Polish, reads the UI in English). He lifts in the gym, runs (Garmin watch, synced via Strava/Garmin), and tracks food. Since 15 Nov 2026 he is cutting to 70 kg again: 3 gym sessions a week plus stairs/bike cardio, no running, 1,900 kcal and 130 g protein typed in by hand each evening, 10,000 steps a day (phone + added by hand), 7.5 h sleep. He uses the app on an Android phone as an installed PWA: one-handed between sets, on runs, in the kitchen, and each morning for the weigh-in.
+One person: the owner and developer (Polish, reads the UI in English). They lift in the gym and log food in Fitatu. Since 15 Nov 2026 they are cutting to 70 kg: 3 gym sessions a week plus stairs/bike cardio, 1,900 kcal and 130 g protein (from Fitatu), 10,000 steps a day (phone + added by hand), 7.5 h sleep (Garmin). They use the app on an Android phone as an installed PWA: one-handed between sets, and each morning for the weigh-in.
 
 ## Product Purpose
-"Fit" puts gym, runs, food and the cut plan in one place so the daily routine is logged quickly and judged honestly. Success: every day is logged in seconds, the app tells the truth about whether the cut is on track, and the gym session can be run entirely from the phone.
+"Fit" puts the gym, food totals from Fitatu and the cut plan in one place so the daily routine is logged quickly and judged honestly. Success: every day is logged in seconds, the app tells the truth about whether the cut is on track, and the gym session can be run entirely from the phone.
 
 ## Positioning
-A personal, rule-based coach built for exactly one training life: an 11-week cut with 3 upper-body lifts + 2 runs a week, adaptive maintenance from real weigh-ins, food totals from Fitatu, and a logger that never silently drops sets. It does not try to be a general fitness platform.
+A personal, rule-based coach built for exactly one training life: a cut with 3 upper-body lifts a week, adaptive maintenance from real weigh-ins, food totals from Fitatu, and a logger that never silently drops sets. It does not try to be a general fitness platform.
 
 ## Operating Context
 - Gym: live workout logger with set rows, rest timer, carried weights, routine rotation (Upper A/B/C).
-- Runs: Strava/Garmin sync, run coach notes, run plan; demo data for empty states.
-- Food: whole-day calories and macros synced from Fitatu every 2 hours (GitHub Action, FITATU-SETUP.md), targets, body weight. Food itself is logged in Fitatu, not in this app. A grocery list adds up the meals planned in Fitatu for the days you pick (recipes as ingredients).
-- Cut plan: daily checklist (weigh-in, steps, sleep, weekly gym count, calories/protein typed in by hand), day status (green/yellow), weekly review with measurements and photos, red flags, progress charts.
+- Food: whole-day calories and macros synced from Fitatu every 15 minutes by a Supabase function, plus a Refresh button (FITATU-SETUP.md). Food itself is logged in Fitatu, not in this app; a day can be corrected by hand when Fitatu is wrong.
+- Cut plan: daily checklist (weigh-in, steps, sleep, weekly gym count, calories/protein from Fitatu), day status (green/yellow), weekly review with measurements and photos, red flags, progress charts.
 - Stats tab, Me/settings screen, backup/export, local-only mode without an account.
 
 ## Capabilities and Constraints
@@ -34,7 +33,7 @@ A personal, rule-based coach built for exactly one training life: an 11-week cut
 - Voice: blunt but kind, rule-based coach ("Set counts never go down", "Walk breaks are fine"). Honest, never shaming.
 
 ## Evidence on Hand
-Real personal data lives in the user's account; demo data exists for runs (`docs/run-demo.js`). No testimonials or external claims — none are needed.
+Real personal data lives in the user's account. No testimonials or external claims — none are needed.
 
 ## Product Principles
 1. Logging must be faster than thinking about it.

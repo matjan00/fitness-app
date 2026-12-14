@@ -5,8 +5,8 @@ import * as store from './store.js';
 import { liftDayExtra } from './cut-day.js';
 import { foodEntries } from './food-calc.js';
 
-// What was eaten: Fitatu day totals, plus the old in-app diary for days before the sync (food-calc.js foodEntries).
-export const allFoodEntries = () => foodEntries(store.all('fitatu-day'), store.all('meal'));
+// What was eaten: totals corrected by hand, else Fitatu, else the old in-app diary (food-calc.js foodEntries).
+export const allFoodEntries = () => foodEntries(store.all('fitatu-day'), store.all('meal'), store.all('daily'));
 
 export const settings = () => store.getConfig('food', {});
 export const targets = () => settings().targets || null;

@@ -39,9 +39,9 @@ export async function recordTargets(next, reason) {
   await store.put('targets', { day: today(), at: new Date().toISOString(), kcal: next.kcal ?? null, p: next.p ?? null, c: next.c ?? null, f: next.f ?? null, steps: next.steps ?? null, reason });
 }
 
-// Maintenance learned from the last 21 days (calories typed in vs trend change); null until 14 days are logged.
+// Maintenance learned from the last 21 days (calories eaten vs trend change); null until 14 days are logged.
 export function learnedMaintenance(day = today()) {
-  const src = { weights: store.all('bodyweight'), dailies: store.all('daily') };
+  const src = { weights: store.all('bodyweight'), dailies: store.all('daily'), foods: store.all('fitatu-day') };
   return adaptiveTdee(day, { weights: src.weights, kcalOf: (d) => dayFacts(d, src).kcal });
 }
 const maintenanceHtml = (c) => {
@@ -150,12 +150,12 @@ export function openCutSettings() {
         <p class="tiny muted">Steps = the phone's count (arrives the next morning) + steps you add by hand. ${n0(c.stepsMin)}+ is a yellow day.</p>
         <div class="form-row">${num('cardioWeek', 'Cardio a week', c.cardioWeek, 'numeric')}${num('kcalFloor', 'Calorie floor', c.kcalFloor, 'numeric')}</div>
         <p class="tiny muted">Cardio = stairs or bike, ticked by hand on the day (at most one a day). Judged like the gym: still on track for the week. 0 = not counted.</p>
-        <label class="switch" style="margin-top:8px"><span>Count calories and protein<span class="tiny muted" style="display:block;font-weight:400">You type the day's totals in Today → Food. Off: the daily checks are weigh-in, steps, sleep and gym only.</span></span>
+        <label class="switch" style="margin-top:8px"><span>Count calories and protein<span class="tiny muted" style="display:block;font-weight:400">Calories and macros come from Fitatu (synced every 15 minutes). Off: the daily checks are weigh-in, steps, sleep and gym only.</span></span>
           <input type="checkbox" name="trackFood" ${c.trackFood ? 'checked' : ''}></label>
         <p class="tiny muted">Calories and macros are the same targets the Food tab uses. Plan minimums: ${n0(CUT_TARGETS.kcal)} kcal · ${CUT_TARGETS.p} g protein (${CUT_TARGETS.f} g fat · ${CUT_TARGETS.c} g carbs).</p>
       </div>
       <h3 class="section-title">Reminders</h3>
-      <div class="card"><label class="switch"><span>Phone reminders<span class="tiny muted" style="display:block;font-weight:400">8:00 weigh-in, 21:00 log food totals and sleep — only if not done yet. Works while the app is open or in the background; when you open the app you always get the same prompt.</span></span>
+      <div class="card"><label class="switch"><span>Phone reminders<span class="tiny muted" style="display:block;font-weight:400">8:00 weigh-in, 21:00 food (from Fitatu) and sleep — only if not done yet. Works while the app is open or in the background; when you open the app you always get the same prompt.</span></span>
         <input type="checkbox" name="reminders" ${c.reminders ? 'checked' : ''}></label></div>
             <h3 class="section-title">Gym</h3>
       <div class="card row between"><div class="grow"><b>Upper A / B / C</b><p class="small muted">3 upper-body routines, rotated A → B → C</p></div>

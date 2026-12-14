@@ -94,8 +94,6 @@ export function sessionDone(kind, day, { workouts = [] } = {}) {
   return false;
 }
 
-// Facts of one day from the records: weigh-in and the daily log. Calories and macros are only what was typed
-// in by hand (Today → Food); nothing synced (Fitatu, the old food diary) counts.
 // Steps the phone counted for a daily record (the steps-webhook edge function writes them the morning
 // after), or null.
 function phoneSteps(d) {
@@ -110,10 +108,14 @@ export function handStepsPatch(d, extra) {
   return { steps: phone == null && add == null ? null : (phone || 0) + (add || 0), stepsExtra: add };
 }
 
-export function dayFacts(day, { weights = [], dailies = [] } = {}) {
+// Food: totals corrected by hand (the daily record) win, else the day synced from Fitatu (`foods`, 'fitatu-day').
+// foodSource: 'hand' | 'fitatu' | null.
+export function dayFacts(day, { weights = [], dailies = [], foods = [] } = {}) {
   const w = weights.find((e) => e && e.day === day);
   const d = dailies.find((e) => e && e.day === day) || null;
-  const pick = (k) => num(d?.[k]);
+  const hand = d && (num(d.kcal) != null || num(d.p) != null);
+  const fit = hand ? null : foods.find((e) => e && e.day === day) || null;
+  const pick = (k) => (hand ? num(d[k]) : num(fit?.[k]));
   return {
     day,
     weight: w ? +w.kg : null,
@@ -122,11 +124,12 @@ export function dayFacts(day, { weights = [], dailies = [] } = {}) {
     stepsPhone: phoneSteps(d),
     stepsExtra: num(d?.stepsExtra),
     kcal: pick('kcal'), p: pick('p'), c: pick('c'), f: pick('f'),
+    foodSource: hand ? 'hand' : fit ? 'fitatu' : null,
     minimum: d?.minimum === true,
     travel: d?.travel === true,
     cardio: d?.cardio === true,
     note: d?.note || '',
-    logged: Boolean(w || d?.cardio === true || (d && ['sleepHours', 'steps', 'kcal', 'p'].some((k) => num(d[k]) != null))),
+    logged: Boolean(w || fit || d?.cardio === true || (d && ['sleepHours', 'steps', 'kcal', 'p'].some((k) => num(d[k]) != null))),
   };
 }
 

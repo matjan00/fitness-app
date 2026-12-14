@@ -69,19 +69,19 @@ test('sessionDone', () => {
   assert.equal(sessionDone('rest', '2026-10-13'), false);
 });
 
-test('dayFacts: food is only what was typed in, synced totals are ignored', () => {
-  const meals = [{ day: '2026-10-12', kcal: 1000, p: 80 }, { day: '2026-10-12', kcal: 700.4, p: 70 }];
-  const f = dayFacts('2026-10-12', { weights: [{ day: '2026-10-12', kg: 73 }], meals, dailies: [] });
-  assert.equal(f.kcal, null);
-  assert.equal(f.p, null);
-  assert.equal(f.weight, 73);
-  assert.equal(f.logged, true);
-  const g = dayFacts('2026-10-12', { meals, dailies: [{ day: '2026-10-12', kcal: 1800, p: 125, steps: 9000 }] });
-  assert.equal(g.kcal, 1800);
-  assert.equal(g.p, 125);
-  assert.equal(g.steps, 9000);
-  assert.equal(dayFacts('2026-10-12', { meals }).logged, false); // a synced food day alone is not a logged day
-  assert.equal(dayFacts('2026-10-13', {}).logged, false);
+test('dayFacts: food comes from Fitatu, a correction by hand wins', () => {
+  const foods = [{ day: '2026-10-12', kcal: 1900, p: 131.5, c: 200, f: 60, items: 9 }];
+  const f = dayFacts('2026-10-12', { weights: [{ day: '2026-10-12', kg: 73 }], foods, dailies: [] });
+  assert.deepEqual([f.kcal, f.p, f.c, f.f, f.foodSource, f.weight, f.logged], [1900, 131.5, 200, 60, 'fitatu', 73, true]);
+  const g = dayFacts('2026-10-12', { foods, dailies: [{ day: '2026-10-12', kcal: 1800, p: 125, steps: 9000 }] });
+  assert.deepEqual([g.kcal, g.p, g.c, g.foodSource, g.steps], [1800, 125, null, 'hand', 9000]);
+  // a daily record without food numbers (steps, sleep) still uses Fitatu
+  assert.equal(dayFacts('2026-10-12', { foods, dailies: [{ day: '2026-10-12', steps: 9000 }] }).kcal, 1900);
+  assert.equal(dayFacts('2026-10-12', { foods }).logged, true); // food in Fitatu counts as a logged day
+  const none = dayFacts('2026-10-13', { foods });
+  assert.deepEqual([none.kcal, none.foodSource, none.logged], [null, null, false]);
+  // the old in-app diary ('meal' records) never counts for the plan
+  assert.equal(dayFacts('2026-10-14', { meals: [{ day: '2026-10-14', kcal: 900 }] }).kcal, null);
 });
 
 const good = { weight: 73, p: 130, kcal: 1900, steps: 10500, sleep: 7.5, minimum: false };
