@@ -25,7 +25,7 @@ test('logged day', () => {
 
 const base = (over = {}) => ({ weights: [], dailies: [], meals: [], workouts: [], ...over });
 
-test('red flags: protein, weigh-ins, missed sessions, minimum days, sleep', () => {
+test('red flags: protein, weigh-ins, missed sessions, sleep', () => {
   const cfg = { startDate: '2026-10-12', trackFood: true };
   // Thursday 15th: Mon/Tue/Wed sessions missed, nothing logged
   const f = redFlags('2026-10-15', base(), cfg, 73).map((x) => x.key);
@@ -40,10 +40,12 @@ test('red flags: protein, weigh-ins, missed sessions, minimum days, sleep', () =
   });
   assert.deepEqual(redFlags('2026-10-15', good, cfg, 73), []);
   assert.deepEqual(redFlags('2026-10-11', base(), cfg, 73), []); // before the start
-  const mins = base({ ...good, dailies: [...good.dailies.slice(0, 1), { day: '2026-10-13', p: 150, minimum: true }, { day: '2026-10-14', p: 150, minimum: true }] });
-  assert.ok(redFlags('2026-10-15', mins, cfg, 73).some((x) => x.key === 'minimum'));
+  // checks switched off raise no flags
+  const off = { ...cfg, checks: { protein: false, weight: false } };
+  assert.ok(!redFlags('2026-10-15', base(), off, 73).some((x) => ['protein', 'weighin'].includes(x.key)));
   const sleepy = base({ ...good, weights: days('2026-10-12', 8).map((d) => ({ day: d, kg: 73 })), dailies: days('2026-10-12', 7).map((d) => ({ day: d, p: 150, sleepHours: 6 })) });
   assert.ok(redFlags('2026-10-19', sleepy, cfg, 73).some((x) => x.key === 'sleep'));
+  assert.ok(!redFlags('2026-10-19', sleepy, { ...cfg, checks: { sleep: false } }, 73).some((x) => x.key === 'sleep'));
 });
 
 test('red flags: behind the checkpoint, strength down', () => {

@@ -9,9 +9,10 @@ import { push, page } from './nav.js';
 import * as foodUi from './food-ui.js';
 import { loadDb, exById } from './gym-data.js';
 import {
-  CUT_DEFAULTS, CUT_TARGETS, TARGETS_REV, PROGRAM_NAME, ROUTINES_REV, routineRecords, planWeeks, weekNumber, startWeightFrom,
-  targetsChanged, daysToGoal, planLength, RESTART_DATE,
+  CUT_DEFAULTS, CHECK_KEYS, planChecks, PROGRAM_NAME, ROUTINES_REV, routineRecords, planWeeks, weekNumber, startWeightFrom,
+  targetsChanged, daysToGoal, planLength, emaTrend, trendOn,
 } from './cut-calc.js';
+import { addDays } from './stats-calc.js';
 import { adaptiveTdee } from './cut-flags.js';
 import { dayFacts } from './cut-day.js';
 
@@ -44,9 +45,10 @@ export function learnedMaintenance(day = today()) {
   const src = { weights: store.all('bodyweight'), dailies: store.all('daily'), foods: store.all('fitatu-day') };
   return adaptiveTdee(day, { weights: src.weights, kcalOf: (d) => dayFacts(d, src).kcal });
 }
-const maintenanceHtml = (c) => {
+// For information only: the targets are always the ones you set.
+const maintenanceHtml = () => {
   const m = learnedMaintenance();
-  return `<p class="small muted">Maintenance: estimate ${n0(c.maintenance)} kcal · ${m ? `from your data <b>${n0(m.tdee)} kcal</b> (${m.days} days logged, trend ${m.change > 0 ? '+' : ''}${n1(m.change)} kg)` : 'your real number appears after 14 days of logged calories'}</p>`;
+  return `<p class="small muted">Maintenance from your data: ${m ? `<b>${n0(m.tdee)} kcal</b> (${m.days} days logged, trend ${m.change > 0 ? '+' : ''}${n1(m.change)} kg)` : 'appears after 14 days of logged calories'}</p>`;
 };
 
 // Adds Upper A / B / C (program "Cut 11 weeks") unless they are already there.
@@ -73,121 +75,137 @@ export async function syncCutRoutines() {
   }));
 }
 
-// Saved targets from an older plan move to the plan's current minimums (1,900 kcal, 120 g protein): calories and
-// the calorie floor are raised, protein set, carbs filled to match; fat kept. Logged in the targets history.
-export async function syncCutTargets() {
-  const c = cutSettings();
-  if (!c.startDate || !c.trackFood || (c.targetsRev || 1) >= TARGETS_REV) return;
-  const t = { ...CUT_TARGETS, ...(foodUi.targets() || {}) };
-  const kcal = Math.max(t.kcal || 0, CUT_TARGETS.kcal);
-  const p = CUT_TARGETS.p;
-  const f = t.f || CUT_TARGETS.f;
-  const next = { kcal, p, f, c: Math.max(0, Math.round((kcal - p * 4 - f * 9) / 4)) };
-  await foodUi.saveSettings({ targets: next });
-  await saveCut({ kcalFloor: Math.max(c.kcalFloor || 0, CUT_DEFAULTS.kcalFloor), targetsRev: TARGETS_REV });
-  await recordTargets({ ...next, steps: c.steps }, `Plan minimums: ${n0(CUT_TARGETS.kcal)} kcal, ${CUT_TARGETS.p} g protein`);
-}
-
-// Holding weight at ~70 kg (1 Nov 2026): a saved goal from the cut (65 kg) moves to 70 kg, once.
-export async function syncCutGoal() {
-  const c = cutSettings();
-  if (!c.startDate || (c.goalRev || 0) >= 1) return;
-  await saveCut({ goalWeight: CUT_DEFAULTS.goalWeight, goalRev: 1 });
-}
-
-// Regime changes, each moved onto a saved plan once:
-//  1 (8 Nov 2026): no running, sleep 7.5 h, 3 gym sessions a week.
-//  2 (15 Nov 2026): cutting to 70 kg again: calories and protein typed in by hand each evening (1,900 kcal ± 100,
-//    protein 130 g, at least 120), 10,000 steps a day (phone + added by hand) instead of 15 km bike + steps.
-export const REGIME_REV = 2;
-export async function syncCutRegime() {
-  const c = cutSettings();
-  const rev = c.regimeRev || 0;
-  if (!c.startDate || rev >= REGIME_REV) return;
-  const { id, key, ...saved } = store.getConfig('cut', {});
-  const { activeKm: _a, activeKmMin: _b, minKm: _c, ...rest } = saved;
-  await store.setConfig('cut', { ...rest, sleep: CUT_DEFAULTS.sleep, runsFromCut: false, trackFood: true, steps: CUT_DEFAULTS.steps,
-    stepsMin: CUT_DEFAULTS.stepsMin, minSteps: CUT_DEFAULTS.minSteps, proteinMin: CUT_DEFAULTS.proteinMin, regimeRev: REGIME_REV });
-  await foodUi.saveSettings({ targets: { ...CUT_TARGETS } });
-  await recordTargets({ ...CUT_TARGETS, steps: CUT_DEFAULTS.steps }, `Cut to ${n0(c.goalWeight)} kg: ${n0(CUT_TARGETS.kcal)} kcal, ${CUT_TARGETS.p} g protein, ${n0(CUT_DEFAULTS.steps)} steps`);
-}
-
-// Restart (10 Nov 2026): the plan starts again at week 1, goal 70 kg, start weight taken from the first weigh-ins
-// of the new start. Logged days, weigh-ins and gym history stay. Moves a saved plan, once.
-export async function syncCutRestart() {
-  const c = cutSettings();
-  if (!c.startDate || (c.restartRev || 0) >= 1) return;
-  await saveCut({ startDate: RESTART_DATE, startWeight: null, goalWeight: CUT_DEFAULTS.goalWeight, restartRev: 1 });
-}
-
 // ---------- settings page ----------
+// What each check means, for the list of checks and the summary line.
+const CHECK_INFO = {
+  weight: ['Morning weigh-in', () => 'Any weight logged that day'],
+  kcal: ['Calories', (c, t) => (t.kcal ? `${n0(t.kcal - c.kcalBand)}–${n0(t.kcal + c.kcalBand)} kcal (${n0(t.kcal)} ± ${n0(c.kcalBand)})` : 'Set a calorie target above')],
+  protein: ['Protein', (c) => `At least ${n0(c.proteinMin)} g`],
+  steps: ['Steps', (c) => `${n0(c.steps)} · yellow from ${n0(c.stepsMin)}`],
+  sleep: ['Sleep', (c) => `At least ${n1(c.sleep)} h`],
+  gym: ['Gym', (c) => `${n0(c.gymWeek)} a week · judged on the week`],
+  cardio: ['Cardio', (c) => `${n0(c.cardioWeek)} a week · ticked by hand`],
+};
+// Threshold fields shown under a switched-on check.
+const CHECK_FIELDS = {
+  steps: [['steps', 'Steps a day', 'numeric'], ['stepsMin', 'Yellow from', 'numeric']],
+  sleep: [['sleep', 'Sleep (h)', 'decimal']],
+  gym: [['gymWeek', 'Gym a week', 'numeric']],
+  cardio: [['cardioWeek', 'Cardio a week', 'numeric']],
+};
+
 export function openCutSettings() {
-  const c = cutSettings();
-  const fs = foodUi.settings();
-  const prof = { sex: 'male', age: '', height: '', ...(fs.profile || {}) };
-  // First set-up starts from the plan's numbers; afterwards the saved targets.
-  const tg = c.startDate ? { ...CUT_TARGETS, ...(fs.targets || {}) } : { ...CUT_TARGETS };
+  const c0 = cutSettings();
+  const t0 = { ...(foodUi.targets() || {}) };
   push((el, s) => {
-    const sw = startWeightFrom(store.all('bodyweight'), c.startDate, null);
-    const num = (name, label, value, mode = 'decimal') => `<label>${label}<input name="${name}" inputmode="${mode}" value="${esc(value ?? '')}"></label>`;
+    const weights = store.all('bodyweight');
+    const trend = trendOn(emaTrend(weights), today());
+    const sw = startWeightFrom(weights, c0.startDate, null);
+    const on = planChecks(c0);
+    let rate = +c0.rate;
+    const field = (name, label, value, mode = 'decimal') => `<label>${label}<input name="${name}" inputmode="${mode}" value="${esc(value ?? '')}" autocomplete="off"></label>`;
+    const rates = [...new Set([0.5, 0.75, 1, rate])].filter((r) => r > 0).sort((a, b) => a - b);
     el.innerHTML = page({ title: 'Cut plan', right: '<button class="primary" id="ct-save">Save</button>', body: `
-      <p class="small muted" style="margin:0 2px 14px">Cutting at a steady pace, keeping muscle and strength. The plan is as long as it takes to reach your goal at the pace you pick. Changing the start date moves the whole plan.</p>
+      <div class="ct-summary" aria-live="polite"><b id="ct-sum-head"></b><p class="small" id="ct-sum-line"></p></div>
+      <h3 class="section-title">Goal</h3>
       <div class="card form">
-        <div class="form-row"><label>Start date<input type="date" name="startDate" value="${esc(c.startDate || '')}"></label>
-          ${num('goalWeight', 'Goal (kg)', c.goalWeight)}</div>
-        <div class="form-row">${num('startWeight', 'Start weight (kg)', c.startWeight ?? '')}
-          <label>Pace<select name="rate">${[0.5, 0.75, 1].map((r) => `<option value="${r}" ${+c.rate === r ? 'selected' : ''}>${r} kg/wk</option>`).join('')}</select></label></div>
-        <div class="form-row ct-hints"><p class="tiny muted">Empty = average of your first 3 morning weigh-ins${sw ? ` (now ${n1(sw)} kg)` : ''}.</p>
-          <p class="tiny muted">Dizzy, exhausted for days or lifts crashing? Use 0.5 kg/wk — not a willpower problem.</p></div>
-        <div class="seg" id="ct-sex"><button type="button" data-v="male" class="${prof.sex === 'male' ? 'on' : ''}">Male</button><button type="button" data-v="female" class="${prof.sex === 'female' ? 'on' : ''}">Female</button></div>
-        <div class="form-row">${num('age', 'Age', prof.age, 'numeric')}${num('height', 'Height (cm)', prof.height, 'numeric')}</div>
+        <div class="form-row"><label>Current weight<input value="${trend != null ? `${n1(trend)} kg · trend` : 'No weigh-ins yet'}" readonly tabindex="-1" class="ct-readonly"></label>
+          ${field('goalWeight', 'Goal weight (kg)', c0.goalWeight)}</div>
+        <div class="form-row"><label>Start date<input type="date" name="startDate" value="${esc(c0.startDate || '')}"></label>
+          ${field('startWeight', 'Start weight (kg)', c0.startWeight ?? '')}</div>
+        <p class="tiny muted">Empty start weight = average of your first 3 weigh-ins from the start date${sw ? ` (now ${n1(sw)} kg)` : ''}. Changing the start date moves the whole plan.</p>
+        <div><div class="ct-label">Pace</div>
+          <div class="seg" id="ct-rate" role="group" aria-label="Pace">${rates.map((r) => `<button type="button" data-v="${r}" class="${r === rate ? 'on' : ''}" aria-pressed="${r === rate}">${n2(r)} kg/wk</button>`).join('')}</div>
+          <p class="tiny muted" style="margin-top:6px">Dizzy, exhausted for days or lifts crashing? Use 0.5 kg/wk.</p></div>
       </div>
       <h3 class="section-title">Daily targets</h3>
       <div class="card form">
-        <div class="form-row">${num('kcal', 'Calories (kcal)', tg.kcal, 'numeric')}${num('p', 'Protein (g)', tg.p, 'numeric')}</div>
-        <div class="form-row">${num('f', 'Fat (g)', tg.f, 'numeric')}${num('c', 'Carbs (g)', tg.c, 'numeric')}</div>
-        <div class="form-row">${num('steps', 'Steps a day', c.steps, 'numeric')}${num('sleep', 'Sleep (h)', c.sleep)}</div>
-        <p class="tiny muted">Steps = the phone's count (arrives the next morning) + steps you add by hand. ${n0(c.stepsMin)}+ is a yellow day.</p>
-        <div class="form-row">${num('cardioWeek', 'Cardio a week', c.cardioWeek, 'numeric')}${num('kcalFloor', 'Calorie floor', c.kcalFloor, 'numeric')}</div>
-        <p class="tiny muted">Cardio = stairs or bike, ticked by hand on the day (at most one a day). Judged like the gym: still on track for the week. 0 = not counted.</p>
-        <label class="switch" style="margin-top:8px"><span>Count calories and protein<span class="tiny muted" style="display:block;font-weight:400">Calories and macros come from Fitatu (synced every 15 minutes). Off: the daily checks are weigh-in, steps, sleep and gym only.</span></span>
-          <input type="checkbox" name="trackFood" ${c.trackFood ? 'checked' : ''}></label>
-        <p class="tiny muted">Calories and macros are the same targets the Food tab uses. Plan minimums: ${n0(CUT_TARGETS.kcal)} kcal · ${CUT_TARGETS.p} g protein (${CUT_TARGETS.f} g fat · ${CUT_TARGETS.c} g carbs).</p>
+        <div class="form-row">${field('kcal', 'Calories (kcal)', t0.kcal, 'numeric')}${field('kcalBand', 'Give or take (kcal)', c0.kcalBand, 'numeric')}</div>
+        <div class="form-row">${field('p', 'Protein target (g)', t0.p, 'numeric')}${field('proteinMin', 'Counts from (g)', c0.proteinMin, 'numeric')}</div>
+        <div class="form-row">${field('f', 'Fat (g, optional)', t0.f, 'numeric')}${field('c', 'Carbs (g, optional)', t0.c, 'numeric')}</div>
+        <p class="tiny muted">What you eat comes from Fitatu. Fat and carbs are shown, never judged.</p>
       </div>
-      <h3 class="section-title">Reminders</h3>
-      <div class="card"><label class="switch"><span>Phone reminders<span class="tiny muted" style="display:block;font-weight:400">8:00 weigh-in, 21:00 food (from Fitatu) and sleep — only if not done yet. Works while the app is open or in the background; when you open the app you always get the same prompt.</span></span>
-        <input type="checkbox" name="reminders" ${c.reminders ? 'checked' : ''}></label></div>
-            <h3 class="section-title">Gym</h3>
+      <h3 class="section-title">What makes a green day</h3>
+      <div class="card ct-checks">${CHECK_KEYS.map((k) => `<div class="ct-check" data-k="${k}">
+        <label class="switch"><span>${CHECK_INFO[k][0]}<span class="tiny muted ct-rule" style="display:block;font-weight:400"></span></span>
+          <input type="checkbox" name="chk-${k}" ${on[k] ? 'checked' : ''}></label>
+        ${CHECK_FIELDS[k] ? `<div class="form-row ct-thresh" ${on[k] ? '' : 'hidden'}>${CHECK_FIELDS[k].map(([n, l, m]) => field(n, l, c0[n], m)).join('')}</div>` : ''}
+      </div>`).join('')}
+        <p class="tiny muted" style="margin-top:10px">Green: every check you switched on. Yellow: only steps between the two numbers. Red: anything else. Nothing switched on: days aren't judged, you just see your numbers.</p>
+      </div>
+      <h3 class="section-title">Extras</h3>
+      <div class="card"><label class="switch"><span>Reminders<span class="tiny muted" style="display:block;font-weight:400">8:00 weigh-in, 21:00 food (from Fitatu) and sleep, only if not done yet. Works while the app is open or in the background.</span></span>
+        <input type="checkbox" name="reminders" ${c0.reminders ? 'checked' : ''}></label>
+        <p class="tiny muted" style="margin-top:10px">Travel days are marked on Today: only the weigh-in and, roughly, calories count.</p></div>
+      <h3 class="section-title">Gym</h3>
       <div class="card row between"><div class="grow"><b>Upper A / B / C</b><p class="small muted">3 upper-body routines, rotated A → B → C</p></div>
-        <button class="ghost" id="ct-routines">${icon('plus')} Add</button></div>` });
-    let sex = prof.sex;
-    $$('#ct-sex button', el).forEach((b) => { b.onclick = () => { sex = b.dataset.v; $$('#ct-sex button', el).forEach((x) => x.classList.toggle('on', x === b)); }; });
+        <button class="ghost" id="ct-routines">${icon('plus')} Add</button></div>
+      <div class="card" style="margin-top:12px">${maintenanceHtml()}</div>` });
+
+    const v = (n) => $(`[name=${n}]`, el)?.value ?? '';
+    const nv = (n) => parseNum(v(n));
+    const intOr = (n, d, lo, hi) => { const x = nv(n); return x != null && x >= lo && x <= hi ? Math.round(x) : d; };
+    // The settings as typed so far (invalid numbers fall back to the saved ones).
+    const read = () => ({
+      startDate: v('startDate') || null,
+      goalWeight: nv('goalWeight'),
+      startWeight: nv('startWeight') > 30 ? nv('startWeight') : null,
+      rate,
+      kcalBand: intOr('kcalBand', c0.kcalBand, 0, 1000),
+      proteinMin: intOr('proteinMin', c0.proteinMin, 0, 500),
+      steps: intOr('steps', c0.steps, 1, 100000),
+      stepsMin: intOr('stepsMin', c0.stepsMin, 0, 100000),
+      sleep: nv('sleep') > 0 && nv('sleep') <= 14 ? nv('sleep') : c0.sleep,
+      gymWeek: intOr('gymWeek', c0.gymWeek, 1, 7),
+      cardioWeek: intOr('cardioWeek', c0.cardioWeek, 1, 7),
+      reminders: $('[name=reminders]', el).checked,
+      checks: Object.fromEntries(CHECK_KEYS.map((k) => [k, $(`[name=chk-${k}]`, el).checked])),
+    });
+    const draw = () => {
+      const c = { ...c0, ...read() };
+      const t = { kcal: nv('kcal') };
+      for (const row of $$('.ct-check', el)) {
+        const k = row.dataset.k;
+        $('.ct-rule', row).textContent = CHECK_INFO[k][1](c, t);
+        const th = $('.ct-thresh', row);
+        if (th) th.hidden = !c.checks[k];
+      }
+      const start = c.startWeight || sw || trend;
+      const len = c.goalWeight > 0 ? planLength(start, c.goalWeight, c.rate) : null;
+      const end = len && c.startDate ? niceDate(fromDay(addDays(c.startDate, len * 7 - 1))) : null;
+      $('#ct-sum-head', el).textContent = !start ? 'The plan appears after your first weigh-in'
+        : start <= c.goalWeight ? `At your goal: hold ${n1(c.goalWeight)} kg`
+          : `${len} week${len === 1 ? '' : 's'} · ${n1(c.goalWeight)} kg${end ? ` around ${end}` : ''}`;
+      const names = CHECK_KEYS.filter((k) => c.checks[k]).map((k) => CHECK_INFO[k][0].replace('Morning ', '').toLowerCase());
+      $('#ct-sum-line', el).textContent = names.length ? `A green day: ${names.join(', ')}.` : 'Nothing is judged: you only see your numbers.';
+    };
+    draw();
+    el.addEventListener('input', draw);
+    el.addEventListener('change', draw);
+    $$('#ct-rate button', el).forEach((b) => { b.onclick = () => {
+      rate = +b.dataset.v;
+      $$('#ct-rate button', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
+      draw();
+    }; });
     $('#ct-routines', el).onclick = addCutRoutines;
     $('#ct-save', el).onclick = async () => {
-      const v = (n) => $(`[name=${n}]`, el).value;
-      const nv = (n) => parseNum(v(n));
-      const startDate = v('startDate') || null;
-      const goal = nv('goalWeight');
-      if (!(goal > 30 && goal < 300)) { toast('Enter a goal weight in kg'); return; }
+      const cut = read();
+      if (!(cut.goalWeight > 30 && cut.goalWeight < 300)) { toast('Enter a goal weight in kg'); return; }
       const kcal = nv('kcal');
-      if ($('[name=trackFood]', el).checked && !(kcal > 800)) { toast('Enter a calorie target'); return; }
-      const cut = {
-        startDate, goalWeight: goal, rate: +v('rate'),
-        startWeight: nv('startWeight') > 30 ? nv('startWeight') : null,
-        sleep: nv('sleep') || CUT_DEFAULTS.sleep,
-        kcalFloor: Math.round(nv('kcalFloor') || CUT_DEFAULTS.kcalFloor),
-        runsFromCut: false,
-        steps: nv('steps') > 0 ? Math.round(nv('steps')) : CUT_DEFAULTS.steps,
-        cardioWeek: nv('cardioWeek') != null && nv('cardioWeek') >= 0 ? Math.min(7, Math.round(nv('cardioWeek'))) : CUT_DEFAULTS.cardioWeek,
-        trackFood: $('[name=trackFood]', el).checked,
-        reminders: $('[name=reminders]', el).checked,
-      };
+      if (kcal != null && !(kcal > 800 && kcal < 10000)) { toast('Enter calories between 800 and 10,000'); return; }
+      if (cut.checks.kcal && kcal == null) { toast('Enter a calorie target, or switch the calories check off'); return; }
+      if (cut.stepsMin > cut.steps) cut.stepsMin = cut.steps;
       if (cut.reminders && typeof Notification !== 'undefined' && Notification.permission === 'default') await Notification.requestPermission().catch(() => {});
-      if (cut.reminders && (typeof Notification === 'undefined' || Notification.permission !== 'granted')) toast('Notifications are blocked on this phone — you will get the reminder when you open the app');
-      const targets = cut.trackFood ? { kcal: Math.round(kcal), p: Math.round(nv('p') || 0), c: Math.round(nv('c') || 0), f: Math.round(nv('f') || 0) } : fs.targets;
-      await saveCut(cut);
-      await foodUi.saveSettings({ ...(targets ? { targets } : {}), profile: { ...(fs.profile || {}), sex, age: Math.round(nv('age')) || null, height: Math.round(nv('height')) || null } });
-      if (cut.trackFood && targets) await recordTargets({ ...targets, steps: cut.steps }, 'Edited in settings');
+      if (cut.reminders && (typeof Notification === 'undefined' || Notification.permission !== 'granted')) toast('Notifications are blocked on this phone: you will get the reminder when you open the app');
+      const p = nv('p');
+      const targets = kcal == null ? null : { kcal: Math.round(kcal), p: p > 0 ? Math.round(p) : null, c: nv('c') > 0 ? Math.round(nv('c')) : null, f: nv('f') > 0 ? Math.round(nv('f')) : null };
+      // Older plans' settings that no longer exist: trackFood became the calories and protein checks; the calorie
+      // floor, lifting-day bonus, minimum day and maintenance estimate are gone.
+      await saveCut({ ...cut, trackFood: undefined, kcalFloor: undefined, liftDayBonus: undefined, minSteps: undefined, maintenance: undefined, runsFromCut: undefined });
+      if (targets) {
+        await foodUi.saveSettings({ targets });
+        await recordTargets({ ...targets, steps: cut.steps }, 'Edited in settings');
+      }
       toast('Cut plan saved');
       s.close();
     };
@@ -209,14 +227,14 @@ export function openPlan() {
         <div class="stat"><b>${n1(c.goalWeight)}</b><span>goal kg</span></div>
         <div class="stat"><b>${n2(c.rate)}</b><span>kg / week</span></div>
       </div>
-      <div class="card" style="margin-bottom:12px">${maintenanceHtml(c)}</div>
+      <div class="card" style="margin-bottom:12px">${maintenanceHtml()}</div>
       <div class="stack-sm">${weeks.map((w) => `<div class="card ct-week${w.week === cur ? ' on' : ''}">
         <div class="row between"><b>Week ${w.week} · ${esc(w.phase)}${w.week === cur ? ' <span class="pill accent">Now</span>' : ''}</b>
           <b>${w.target ? `${n1(w.target)} kg` : '—'}</b></div>
         ${w.from ? `<p class="tiny muted">${esc(niceDate(fromDay(w.from)))} – ${esc(niceDate(fromDay(w.to)))}</p>` : ''}
         <p class="small">${esc(w.focus)}</p>
       </div>`).join('')}</div>
-      <p class="tiny muted" style="margin:14px 2px">Target = trend weight at the end of the week. Once you are at ${n1(c.goalWeight)} kg, the job is to hold it and get stronger: 3 gym sessions${c.cardioWeek ? ` and ${n0(c.cardioWeek)} cardio sessions` : ''} a week, ${n0(c.steps)} steps a day, ${n1(c.sleep)} h sleep.</p>` });
+      <p class="tiny muted" style="margin:14px 2px">Target = trend weight at the end of the week. Once you are at ${n1(c.goalWeight)} kg, the job is to hold it and get stronger.</p>` });
   });
 }
 
@@ -232,8 +250,9 @@ export const meSection = {
     el.innerHTML = `<h3 class="section-title" style="margin-top:4px">Cut plan</h3>
       <div class="card"><div class="card-head" style="margin-bottom:6px"><h2>${c.startDate ? (wk ? (len && wk > len ? `Week ${wk} · plan finished` : `Week ${wk}${len ? ` of ${len}` : ''}`) : `Starts ${esc(niceDate(fromDay(c.startDate)))}`) : 'Not set up'}</h2>
         <button class="link" id="ct-edit">${c.startDate ? 'Edit' : 'Set up'}</button></div>
-        <p class="small muted">Goal ${n1(c.goalWeight)} kg at ${n2(c.rate)} kg/week${c.startDate && wk && left != null && wk <= len ? ` · ${n0(left)} days to go` : ''}${c.trackFood ? (t.kcal ? ` · ${n0(t.kcal)} kcal, ${n0(t.p || 0)} g protein, ${n0(c.steps)} steps` : '') : ` · ${n0(c.steps)} steps a day, ${n1(c.sleep)} h sleep, 3 gym sessions a week`}${c.cardioWeek ? ` · cardio ${n0(c.cardioWeek)}× a week` : ''}</p>
-        <div style="margin-top:8px">${maintenanceHtml(c)}</div>
+        <p class="small muted">Goal ${n1(c.goalWeight)} kg at ${n2(c.rate)} kg/week${c.startDate && wk && left != null && wk <= len ? ` · ${n0(left)} days to go` : ''}${t.kcal ? ` · ${n0(t.kcal)} kcal` : ''}${t.p ? `, ${n0(t.p)} g protein` : ''}</p>
+        <p class="small muted">A green day: ${esc(CHECK_KEYS.filter((k) => planChecks(c)[k]).join(', ') || 'nothing judged')}</p>
+        <div style="margin-top:8px">${maintenanceHtml()}</div>
         <button class="ghost block" id="ct-plan" style="margin-top:12px">${icon('list')} View the plan</button></div>`;
     $('#ct-edit', el).onclick = openCutSettings;
     $('#ct-plan', el).onclick = openPlan;

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextLift, sessionFor, sessionDone, dayFacts, dayStatus, streak, minimumDaysInWeek, liftLetter, handStepsPatch } from '../docs/cut-day.js';
+import { nextLift, sessionFor, sessionDone, dayFacts, dayStatus, streak, liftLetter, handStepsPatch } from '../docs/cut-day.js';
+import { planChecks } from '../docs/cut-calc.js';
 
 const W = (day, name, extra = {}) => ({ name, started_at: `${day}T10:00:00`, ended_at: `${day}T11:00:00`, ...extra });
 
@@ -84,7 +85,7 @@ test('dayFacts: food comes from Fitatu, a correction by hand wins', () => {
   assert.equal(dayFacts('2026-10-14', { meals: [{ day: '2026-10-14', kcal: 900 }] }).kcal, null);
 });
 
-const good = { weight: 73, p: 130, kcal: 1900, steps: 10500, sleep: 7.5, minimum: false };
+const good = { weight: 73, p: 130, kcal: 1900, steps: 10500, sleep: 7.5 };
 const opt = { kcalTarget: 1900, cfg: food, session: { kind: 'lift' }, done: true };
 
 test('green / yellow / red', () => {
@@ -105,13 +106,9 @@ test('green / yellow / red', () => {
   assert.equal(dayStatus(good, { ...opt, done: false }).status, 'red');
   assert.equal(dayStatus(good, { ...opt, session: { kind: 'rest' }, done: false }).status, 'green');
   assert.equal(dayStatus({ ...good, sleep: null }, { ...opt, isToday: true }).status, 'open');
-  // minimum day: weigh-in + protein + 6,000 steps
-  const min = { weight: 73, p: 125, kcal: 2400, steps: 6200, sleep: 5, minimum: true };
-  assert.equal(dayStatus(min, opt).status, 'yellow');
-  assert.equal(dayStatus({ ...min, steps: 5000 }, opt).status, 'red');
-  assert.equal(dayStatus({ ...min, p: 100 }, opt).status, 'red');
-  assert.equal(dayStatus({ ...min, minimum: false }, opt).status, 'red');
-  assert.deepEqual(dayStatus(good, opt).checks.map((x) => x.key), ['weight', 'protein', 'kcal', 'steps', 'sleep', 'session']);
+  // a day marked "minimum" in the old plan is judged like any other
+  assert.equal(dayStatus({ weight: 73, p: 125, kcal: 2400, steps: 6200, sleep: 5, minimum: true }, opt).status, 'red');
+  assert.deepEqual(dayStatus(good, opt).checks.map((x) => x.key), ['weight', 'kcal', 'protein', 'steps', 'sleep', 'session']);
 });
 
 test('food not counted: calories and protein drop out of every rule', () => {
@@ -122,8 +119,6 @@ test('food not counted: calories and protein drop out of every rule', () => {
   assert.deepEqual(dayStatus(noFood, off).checks.map((x) => x.key), ['weight', 'steps', 'sleep', 'session']);
   assert.equal(dayStatus({ ...noFood, steps: 8500 }, off).status, 'yellow');
   assert.equal(dayStatus({ ...noFood, sleep: 6 }, off).status, 'red');
-  // minimum day: weigh-in + 6,000 steps
-  assert.equal(dayStatus({ weight: 70, steps: 6200, sleep: 5, minimum: true }, off).status, 'yellow');
   // travel: weigh-in only, calories never judged
   const t = { weight: 70, kcal: 3000, travel: true };
   assert.equal(dayStatus(t, { kcalTarget: 1750, cfg: { trackFood: false } }).status, 'green');
@@ -136,17 +131,43 @@ test('streaks', () => {
   assert.equal(streak('2026-10-12', ok), 3);
   assert.equal(streak('2026-10-13', ok), 3); // today not done yet doesn't break it
   assert.equal(streak('2026-10-14', ok), 0);
-  assert.equal(minimumDaysInWeek('2026-10-14', [{ day: '2026-10-12', minimum: true }, { day: '2026-10-11', minimum: true }, { day: '2026-10-13' }]), 1);
 });
 
-test('lifting-day calorie bonus', async () => {
-  const { liftDayExtra } = await import('../docs/cut-day.js');
-  const cfg = { startDate: '2026-10-12', liftDayBonus: 150 };
-  assert.equal(liftDayExtra('2026-10-12', { cfg, dailies: [{ day: '2026-10-12', train: 'lift' }] }), 150); // picked Gym
-  assert.equal(liftDayExtra('2026-10-13', { cfg, dailies: [{ day: '2026-10-13', train: 'run' }] }), 0);
-  assert.equal(liftDayExtra('2026-10-13', { cfg, workouts: [W('2026-10-13', 'Upper B')] }), 150); // lifted anyway
-  assert.equal(liftDayExtra('2026-10-12', { cfg: { startDate: '2026-10-12' } }), 0); // no bonus set
-  assert.equal(liftDayExtra('2026-10-05', { cfg }), 0); // before the start
+test('checks switched on in the settings decide the day', () => {
+  // older plans: trackFood and cardioWeek 0 map onto the checks
+  assert.deepEqual(planChecks({}), { weight: true, kcal: true, protein: true, steps: true, sleep: true, gym: true, cardio: true });
+  assert.deepEqual(planChecks({ trackFood: false, cardioWeek: 0 }), { weight: true, kcal: false, protein: false, steps: true, sleep: true, gym: true, cardio: false });
+  // a saved checks map wins over the old settings
+  assert.equal(planChecks({ trackFood: false, checks: { kcal: true } }).kcal, true);
+  const only = (on) => ({ ...opt, cfg: { checks: Object.fromEntries(['weight', 'kcal', 'protein', 'steps', 'sleep', 'gym', 'cardio'].map((k) => [k, on.includes(k)])) } });
+  // sleep off: a short night no longer turns the day red
+  assert.equal(dayStatus({ ...good, sleep: 5 }, only(['weight', 'kcal', 'protein', 'steps', 'gym'])).status, 'green');
+  assert.deepEqual(dayStatus(good, only(['weight', 'steps'])).checks.map((x) => x.key), ['weight', 'steps']);
+  assert.equal(dayStatus({ ...good, steps: 8500 }, only(['weight', 'steps'])).status, 'yellow');
+  // gym off: a week behind on the gym doesn't count
+  const behind = { lift: 0, goal: { lift: 3 }, onTrack: false };
+  assert.equal(dayStatus(good, { ...only(['weight', 'kcal']), week: behind }).status, 'green');
+  assert.equal(dayStatus(good, { ...only(['weight', 'gym']), week: behind }).status, 'red');
+  // cardio counts only when switched on
+  const cardio = { done: 0, goal: 5, onTrack: false };
+  assert.equal(dayStatus(good, { ...opt, cardio, cfg: { checks: { cardio: false } } }).status, 'green');
+  assert.equal(dayStatus(good, { ...opt, cardio }).status, 'red');
+  // nothing switched on: the day isn't judged
+  assert.equal(dayStatus(good, only([])).status, 'none');
+  assert.deepEqual(dayStatus(good, only([])).checks, []);
+  // custom thresholds
+  assert.equal(dayStatus({ ...good, steps: 7000 }, { ...opt, cfg: { steps: 7000, stepsMin: 5000 } }).status, 'green');
+  assert.equal(dayStatus({ ...good, sleep: 7 }, { ...opt, cfg: { sleep: 7 } }).status, 'green');
+  assert.equal(dayStatus({ ...good, kcal: 2100 }, { ...opt, cfg: { kcalBand: 200 } }).status, 'green');
+});
+
+test('travel day: only the weigh-in and calories, when switched on', () => {
+  const t = { weight: 70, kcal: 2100, travel: true };
+  assert.equal(dayStatus(t, { kcalTarget: 1900 }).status, 'green');
+  assert.equal(dayStatus({ ...t, kcal: 2400 }, { kcalTarget: 1900 }).status, 'yellow');
+  assert.equal(dayStatus({ ...t, weight: null }, { kcalTarget: 1900 }).status, 'red');
+  assert.equal(dayStatus({ ...t, weight: null }, { kcalTarget: 1900, cfg: { checks: { weight: false } } }).status, 'green');
+  assert.equal(dayStatus(t, { kcalTarget: 1900, cfg: { checks: { weight: false, kcal: false } } }).status, 'none');
 });
 
 test('travel days: only the weigh-in counts', () => {

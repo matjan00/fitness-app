@@ -44,3 +44,14 @@
 .ct-exname > .ellipsis:first-child { color: var(--accent-ink); }
 .ct-links { margin-top: 8px; }
 .ct-daytype button { min-height: 40px; }
+/* Settings → Cut plan */
+.ct-summary { background: var(--accent-soft); border-radius: var(--radius); padding: 14px 16px; }
+.ct-summary b { font-size: 17px; font-weight: 750; }
+.ct-summary p { margin-top: 4px; color: var(--text-2); }
+.ct-label { font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
+.ct-readonly { color: var(--text-2) !important; background: var(--card-2) !important; }
+.ct-check { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.ct-check:first-child { padding-top: 0; }
+.ct-check .switch { min-height: 44px; }
+.ct-thresh { margin-top: 10px; }
+.ct-thresh[hidden] { display: none; }

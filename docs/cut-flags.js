@@ -2,8 +2,8 @@
 // Pure (no DOM, no store); covered by tests/cut-flags.test.js. Days are local 'YYYY-MM-DD' strings.
 
 import { addDays, weekOf } from './stats-calc.js';
-import { CUT_DEFAULTS, emaTrend, trendOn, targetWeight, weekNumber, daysBetween } from './cut-calc.js';
-import { weekTraining, dayFacts, minimumDaysInWeek, sessionDone, SESSION_LABEL } from './cut-day.js';
+import { CUT_DEFAULTS, emaTrend, trendOn, targetWeight, weekNumber, daysBetween, planChecks } from './cut-calc.js';
+import { weekTraining, dayFacts, sessionDone, SESSION_LABEL } from './cut-day.js';
 import { e1rmOf, workingSets } from './cut-engine.js';
 import { MAIN_LIFTS } from './cut-calc.js';
 
@@ -38,16 +38,18 @@ export const isLogged = (day, src) => dayFacts(day, src).logged;
 // ---------- red flags ----------
 // src: { weights, dailies, workouts, routineCut }, cfg: cut settings, start: start weight.
 // Returns [{ key, text }] (empty when all is well). `day` is today; today itself is never held against you.
+// Only checks switched on in the plan settings raise flags (the trend and strength flags always can).
 export function redFlags(day, src, cfg = {}, start = null) {
   const c = { ...CUT_DEFAULTS, ...cfg };
+  const on = planChecks(c);
   if (!c.startDate || day < c.startDate) return [];
   const flags = [];
   const inPlan = (d) => d >= c.startDate && d < day;
   const facts = (d) => dayFacts(d, src);
 
-  // Training: 3 gym a week on any days. Flag this week once the goal no longer fits in the days left
+  // Training: gymWeek gym sessions a week on any days. Flag this week once the goal no longer fits in the days left
   // (today still counts as a day left), else last week if it ended short. Weeks that began before the plan don't count.
-  const wsrc = { workouts: src.workouts || [], dailies: src.dailies || [] };
+  const wsrc = { workouts: src.workouts || [], dailies: src.dailies || [], goal: { lift: c.gymWeek } };
   // Same basis as the Today card: sessions done today count, and today is still a free day until one is done.
   const sofar = weekTraining(day, { ...wsrc, through: day });
   const freeToday = !sessionDone('lift', day, wsrc)
@@ -56,7 +58,7 @@ export function redFlags(day, src, cfg = {}, start = null) {
   const now = { ...sofar, daysLeft, onTrack: sofar.liftLeft <= daysLeft };
   const last = weekTraining(addDays(weekOf(day), -7), { ...wsrc, through: addDays(weekOf(day), -1) });
   const short = (w) => `gym ${w.lift}/${w.goal.lift}`;
-  if (weekOf(day) >= c.startDate && !now.onTrack) {
+  if (!on.gym) { /* gym not counted */ } else if (weekOf(day) >= c.startDate && !now.onTrack) {
     flags.push({ key: 'missed', text: `Behind on training: ${short(now)} with ${now.daysLeft} day${now.daysLeft === 1 ? '' : 's'} left this week` });
   } else if (addDays(weekOf(day), -7) >= c.startDate && !last.complete) {
     flags.push({ key: 'missed', text: `Last week's training fell short: ${short(last)}` });
@@ -65,13 +67,13 @@ export function redFlags(day, src, cfg = {}, start = null) {
   // protein under the minimum 3 days in a row (unlogged days count as missed)
   const last3 = [1, 2, 3].map((n) => addDays(day, -n));
   // (travel days don't count)
-  if (c.trackFood && last3.every(inPlan) && last3.every((d) => !facts(d).travel && (facts(d).p ?? 0) < c.proteinMin)) {
+  if (on.protein && last3.every(inPlan) && last3.every((d) => !facts(d).travel && (facts(d).p ?? 0) < c.proteinMin)) {
     flags.push({ key: 'protein', text: `Protein under ${c.proteinMin} g for 3 days in a row` });
   }
 
   // no weigh-in for 3 days (today included once you have weighed in)
   const weighed = (d) => src.weights.some((e) => e && e.day === d);
-  if (last3.every(inPlan) && !weighed(day) && last3.every((d) => !weighed(d))) {
+  if (on.weight && last3.every(inPlan) && !weighed(day) && last3.every((d) => !weighed(d))) {
     flags.push({ key: 'weighin', text: 'No weigh-in for 3 days' });
   }
 
@@ -101,13 +103,9 @@ export function redFlags(day, src, cfg = {}, start = null) {
   if (down.length) flags.push({ key: 'strength', text: `Main lift strength down ${Math.max(...down.map((d) => d.pct))}% — check sleep and calories on lifting days` });
   else if (dropped.length === 2 && dropped.every((w) => w.cut.session === 'dropped')) flags.push({ key: 'strength', text: 'Two "Dropped" sessions in a row — check sleep and calories on lifting days' });
 
-  // more than one minimum day this week
-  const mins = minimumDaysInWeek(day, src.dailies);
-  if (mins > 1) flags.push({ key: 'minimum', text: `${mins} minimum days this week (1 allowed)` });
-
   // average sleep under 6.5 h over the last 7 days (days with sleep logged, at least 4)
   const sl = range(addDays(day, -7), addDays(day, -1)).filter(inPlan).map((d) => facts(d).sleep).filter((x) => x != null);
-  if (sl.length >= 4 && sl.reduce((a, b) => a + b, 0) / sl.length < 6.5) flags.push({ key: 'sleep', text: `Average sleep ${(sl.reduce((a, b) => a + b, 0) / sl.length).toFixed(1)} h — sleep is this week's #1 fix` });
+  if (on.sleep && sl.length >= 4 && sl.reduce((a, b) => a + b, 0) / sl.length < 6.5) flags.push({ key: 'sleep', text: `Average sleep ${(sl.reduce((a, b) => a + b, 0) / sl.length).toFixed(1)} h — sleep is this week's #1 fix` });
 
   return flags;
 }

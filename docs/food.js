@@ -68,7 +68,6 @@ function renderDiary(box) {
       <div class="fd-sum-top">${ring(sum.kcal, t?.kcal)}
         <div class="fd-sum-side">
           <div class="fd-sum-kcal"><b>${n0(sum.kcal)}</b> <span class="muted">${t ? `/ ${n0(t.kcal)} kcal` : 'kcal eaten'}</span></div>
-          ${t?.liftDay ? `<p class="tiny muted">Lifting day: +${n0(t.liftDay)} kcal</p>` : ''}
           ${bar('Protein', sum.p, t?.p, 'fd-bp')}${bar('Carbs', sum.c, t?.c, 'fd-bc')}${bar('Fat', sum.f, t?.f, 'fd-bf')}
         </div></div>
       ${!logged ? `<p class="small muted" style="margin-top:10px">Nothing logged in Fitatu for this day${day === today() ? ' yet' : ''}.</p>` : ''}
@@ -313,8 +312,8 @@ export const meSection = {
     el.innerHTML = `<h3 class="section-title" style="margin-top:4px">Nutrition &amp; body</h3>
       <div class="card"><div class="card-head" style="margin-bottom:${t ? 10 : 6}px"><h2>Daily targets</h2><button class="link" id="fd-tedit">${t ? 'Edit' : 'Set up'}</button></div>
         ${t ? `<div class="fd-tsum"><div><b>${n0(t.kcal)}</b><span>kcal</span></div><div class="fd-p"><b>${n0(t.p)}</b><span>protein g</span></div>
-          <div class="fd-c"><b>${n0(t.c)}</b><span>carbs g</span></div><div class="fd-f"><b>${n0(t.f)}</b><span>fat g</span></div></div>
-          ${+store.getConfig('cut', {}).liftDayBonus ? `<p class="tiny muted" style="margin-top:8px">+${n0(+store.getConfig('cut', {}).liftDayBonus)} kcal on cut-plan lifting days (from a weekly review).</p>` : ''}`
+          <div class="fd-c"><b>${t.c ? n0(t.c) : '–'}</b><span>carbs g</span></div><div class="fd-f"><b>${t.f ? n0(t.f) : '–'}</b><span>fat g</span></div></div>
+`
           : '<p class="small muted">Calculate how much to eat for your goal (lose, keep or gain weight).</p>'}</div>
       <div id="fd-wbox" style="margin-top:12px"></div>`;
     $('#fd-tedit', el).onclick = () => openTargets();

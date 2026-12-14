@@ -1,17 +1,18 @@
 // Cut plan "Today" card at the top of Home: week / phase / days to goal, today's session with a Start button,
-// the daily checklist (each value entered in a few seconds), day status, minimum-day button and streaks.
+// the daily checklist (each value entered in a few seconds), day status (from the checks switched on in the plan
+// settings), the travel-day switch and streaks.
 
 import { $, $$, esc, icon, toast, today, n0, n1, parseNum, addDays, local } from './util.js';
 import * as store from './store.js';
 import { push, sheet } from './nav.js';
 import * as fitatu from './fitatu.js';
 import { startWorkout } from './gym-workout.js';
-import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, syncCutTargets, syncCutGoal, syncCutRegime, syncCutRestart, startWeight, isSetUp } from './cut.js';
-import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight } from './cut-calc.js';
+import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, startWeight, isSetUp } from './cut.js';
+import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight, planChecks } from './cut-calc.js';
 import { redFlags, isLogged } from './cut-flags.js';
-import { liftDayExtra, sessionFor, sessionDone, dayFacts, dayStatus, handStepsPatch, streak, minimumDaysInWeek, weekTraining, weekCardio, TRAIN_CHOICES, SESSION_LABEL } from './cut-day.js';
+import { sessionFor, sessionDone, dayFacts, dayStatus, handStepsPatch, streak, weekTraining, weekCardio, TRAIN_CHOICES, SESSION_LABEL } from './cut-day.js';
 
-const STATUS = { green: ['Green day', 'up'], yellow: ['Yellow day', 'gold'], red: ['Red day', 'down'], open: ['In progress', ''] };
+const STATUS = { green: ['Green day', 'up'], yellow: ['Yellow day', 'gold'], red: ['Red day', 'down'], open: ['In progress', ''], none: ['Not judged', ''] };
 
 // ---------- data ----------
 const routineCut = (id) => store.get(id)?.cut || null;
@@ -33,12 +34,12 @@ async function saveWeight(day, kg) {
 // Status of any day (shared with the streaks).
 export function statusOf(day, src = sources(), cfg = cutSettings(), kcalTarget = currentTargets(cfg).kcal) {
   const f = dayFacts(day, src);
-  const session = sessionFor(day, { workouts: src.workouts, routineCut, dailies: src.dailies });
+  const goal = { lift: cfg.gymWeek };
+  const session = sessionFor(day, { workouts: src.workouts, routineCut, dailies: src.dailies, goal });
   const done = sessionDone(session.kind, day, src);
-  const week = weekTraining(day, src);
+  const week = weekTraining(day, { ...src, goal });
   const cardio = weekCardio(day, { dailies: src.dailies, goal: cfg.cardioWeek });
-  const target = kcalTarget ? kcalTarget + liftDayExtra(day, { cfg, workouts: src.workouts, dailies: src.dailies }) : kcalTarget;
-  return { facts: f, session, done, week, cardio, ...dayStatus(f, { kcalTarget: target, cfg, session, done, week, cardio, isToday: day === today() }) };
+  return { facts: f, session, done, week, cardio, ...dayStatus(f, { kcalTarget, cfg, session, done, week, cardio, isToday: day === today() }) };
 }
 
 // ---------- quick entry sheets ----------
@@ -106,26 +107,16 @@ function editItem(key, day, f) {
   } });
 }
 
-// ---------- day type: normal / minimum / travel ----------
-function dayTypeHtml(f, st, minUsed) {
-  const type = f.travel ? 'travel' : f.minimum ? 'minimum' : 'normal';
-  const c = cutSettings();
-  const hint = {
-    normal: 'Bad day or illness? Minimum day. Away for work? Travel day.',
-    minimum: c.trackFood
-      ? (st.minimumMet ? `Minimum met: weigh-in, protein and ${n0(c.minSteps)} steps. Counts as yellow.` : `Minimum day: weigh-in, protein ≥ ${c.proteinMin} g and ${n0(c.minSteps)} steps. Counts as yellow.`)
-      : (st.minimumMet ? `Minimum met: weigh-in and ${n0(c.minSteps)} steps. Counts as yellow.` : `Minimum day: weigh-in and ${n0(c.minSteps)} steps. Counts as yellow.`),
-    travel: c.trackFood ? 'Travel day: only the morning weigh-in counts. Calories roughly on target if you log them; steps optional; no session.' : 'Travel day: only the morning weigh-in counts. Steps optional; no session.',
-  }[type];
-  return `<div class="seg ct-daytype" style="margin-top:12px" role="group" aria-label="Day type">${['normal', 'minimum', 'travel'].map((t) => `<button type="button" data-t="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>
-    <p class="tiny ${minUsed > 1 && type === 'minimum' ? 'down' : 'muted'}" style="margin-top:6px">${esc(hint)}${minUsed > 1 && type === 'minimum' ? ` ${minUsed} minimum days this week — more than 1 is flagged.` : ''}</p>`;
+// ---------- day type: normal / travel ----------
+function dayTypeHtml(f) {
+  const type = f.travel ? 'travel' : 'normal';
+  const hint = type === 'travel' ? 'Travel day: only the morning weigh-in and, roughly, calories count. Steps, sleep and training never count against it.'
+    : 'Away for work or travelling? Make it a travel day.';
+  return `<div class="seg ct-daytype" style="margin-top:12px" role="group" aria-label="Day type">${['normal', 'travel'].map((t) => `<button type="button" data-t="${t}" class="${t === type ? 'on' : ''}" aria-pressed="${t === type}">${t === 'normal' ? 'Normal day' : 'Travel day'}</button>`).join('')}</div>
+    <p class="tiny muted" style="margin-top:6px">${esc(hint)}</p>`;
 }
-function bindDayType(el, day, f, minUsed) {
-  $$('.ct-daytype button', el).forEach((b) => { b.onclick = async () => {
-    const t = b.dataset.t;
-    await saveDaily(day, { minimum: t === 'minimum', travel: t === 'travel' });
-    if (t === 'minimum' && !f.minimum && minUsed >= 1) toast('That is more than 1 minimum day this week — it will be flagged');
-  }; });
+function bindDayType(el, day) {
+  $$('.ct-daytype button', el).forEach((b) => { b.onclick = () => saveDaily(day, { travel: b.dataset.t === 'travel' }); });
 }
 
 // Mark (or clear) a range of upcoming days as travel days.
@@ -133,7 +124,7 @@ function planTravel() {
   const upcoming = store.all('daily').filter((d) => d.travel && d.day >= today()).map((d) => d.day).sort();
   push((el, s) => {
     el.innerHTML = sheet({ title: 'Travel days', body: `<form class="form ct-entry">
-      <p class="small muted">On travel days only the morning weigh-in counts; calories roughly, steps optional, no session.</p>
+      <p class="small muted">On travel days only the morning weigh-in and, roughly, calories count. Steps, sleep and training never count against them.</p>
       <div class="form-row"><label>From<input type="date" name="from" value="${today()}" required></label><label>To<input type="date" name="to" value="${today()}" required></label></div>
       ${upcoming.length ? `<p class="small">Planned: ${esc(upcoming.map((d) => new Date(`${d}T12:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })).join(', '))}</p>` : ''}
       <div class="sheet-actions" style="margin-top:12px"><button type="button" class="ghost" data-a="clear">Clear these days</button><button type="submit" class="primary">Mark as travel</button></div></form>` });
@@ -148,7 +139,7 @@ function planTravel() {
     const apply = async (travel) => {
       const list = days();
       if (!list) return;
-      for (const d of list) await saveDaily(d, travel ? { travel: true, minimum: false } : { travel: false });
+      for (const d of list) await saveDaily(d, { travel });
       toast(travel ? `${list.length} travel day${list.length > 1 ? 's' : ''} marked` : 'Travel days cleared');
       s.close();
     };
@@ -204,16 +195,16 @@ function sessionBlock(sess, done) {
       <p class="small muted">${r.exercises.length} exercises · ${esc(r.exercises.filter((x) => x.kind === 'main').map((x) => x.name).join(', '))}</p>
       ${done ? '' : `<button class="primary block" id="ct-start" style="margin-top:10px">${icon('play')} Start ${esc(r.name)}</button>`}</div>`;
   }
-  const note = { steps: 'No session — hit your steps.', travel: cutSettings().trackFood ? 'Weigh in this morning. Calories and steps are optional, roughly is fine.' : 'Weigh in this morning. Steps are optional.' }[sess.kind] || 'No session today. Hit your steps.';
+  const note = { travel: 'Weigh in this morning. Calories roughly on target if you can; steps are optional.' }[sess.kind] || 'No session today. Hit your steps.';
   return `<div class="ct-sess"><b>${SESSION_LABEL[sess.kind]}</b><p class="small muted">${note}</p></div>`;
 }
 
-// The day at a glance, right under the title: calories and protein still to eat (steps and sleep when food
-// isn't counted), and the weight trend.
-function headStats(f, tg, trend, trackFood) {
+// The day at a glance, right under the title: calories and protein still to eat (steps and sleep when there are
+// no food targets), and the weight trend.
+function headStats(f, tg, trend) {
   const kg = trend ?? f.weight;
   const weight = `<div class="stat"><b>${kg == null ? '–' : `${n1(kg)}<small> kg</small>`}</b><span>${trend != null ? 'trend weight' : 'weight'}</span></div>`;
-  if (!trackFood) {
+  if (!tg.kcal && !tg.p) {
     return `<div class="stats ct-headstats">
     <div class="stat"><b class="${f.steps != null && f.steps >= cutSettings().steps ? 'up' : ''}">${f.steps == null ? '–' : n0(f.steps)}</b><span>of ${n0(cutSettings().steps)} steps</span></div>
     <div class="stat"><b>${f.sleep == null ? '–' : `${n1(f.sleep)}<small> h</small>`}</b><span>sleep</span></div>
@@ -255,10 +246,10 @@ function render(el) {
 
   // streaks (only days since the start count)
   const inPlan = (d) => d >= c.startDate;
-  const greenStreak = streak(day, (d) => { if (!inPlan(d)) return false; const s = statusOf(d, src, c, tg.kcal); return s.status === 'green' || (s.status === 'yellow' && s.facts.minimum); });
+  const on = planChecks(c);
+  const greenStreak = streak(day, (d) => inPlan(d) && statusOf(d, src, c, tg.kcal).status === 'green');
   const proteinStreak = streak(day, (d) => { if (!inPlan(d)) return false; const fx = dayFacts(d, src); return fx.travel || (fx.p ?? 0) >= c.proteinMin; });
   const weighStreak = streak(day, (d) => inPlan(d) && src.weights.some((e) => e && e.day === d));
-  const minUsed = minimumDaysInWeek(day, src.dailies);
   const [stLabel, stCls] = STATUS[st.status];
   const v = (x, unit = '') => (x == null ? '<span class="ct-add">Add</span>' : `${x}${unit}`);
   const ok = (key) => st.checks.find((x) => x.key === key);
@@ -276,7 +267,7 @@ function render(el) {
   el.innerHTML = `<div class="card ct-today">
     <div class="card-head"><div><h2>${head}</h2><p class="tiny muted">${wk > 0 && left != null ? `${left} day${left === 1 ? '' : 's'} to goal · ` : ''}goal ${n1(c.goalWeight)} kg</p></div>
       <button class="link" id="ct-plan">Plan</button></div>
-    ${headStats(f, tg, trend, c.trackFood)}
+    ${headStats(f, tg, trend)}
     ${flags.length ? `<details class="ct-flags"><summary>${icon('flag')} ${flags.length === 1 ? esc(flags[0].text) : `${flags.length} things to fix`}</summary>
       ${flags.length > 1 ? flags.map((x) => `<p>${esc(x.text)}</p>`).join('') : ''}</details>` : ''}
     ${wk > 0 && !f.travel ? trainingHtml(st, day, src) : ''}
@@ -287,19 +278,19 @@ function render(el) {
       ${row('weight', 'Weight', v(f.weight == null ? null : n1(f.weight), ' kg'), trend != null ? `trend ${n1(trend)} kg${inWeeks && start ? ` · target ${n1(targetWeight(start, c.goalWeight, c.rate, wk))} by ${new Date(`${addDays(c.startDate, wk * 7 - 1)}T12:00`).toLocaleDateString('en-GB', { weekday: 'short' })}` : ''}` : '', f.weight != null)}
       ${row('sleep', 'Sleep', v(f.sleep == null ? null : n1(f.sleep), ' h'), '', f.sleep != null)}
       ${row('steps', 'Steps', v(f.steps == null ? null : n0(f.steps)), f.stepsPhone != null && f.stepsExtra ? `phone ${n0(f.stepsPhone)} + ${n0(f.stepsExtra)} by hand · goal ${n0(c.steps)}` : `Phone's count arrives the next morning · tap to add steps by hand`, f.steps != null)}
-      ${c.trackFood ? row('food', 'Food', food, foodSub(f), f.kcal != null || f.p != null) : ''}
+      ${row('food', 'Food', food, foodSub(f), f.kcal != null || f.p != null)}
     </div>
-    ${dayTypeHtml(f, st, minUsed)}
+    ${dayTypeHtml(f)}
     <div class="row between ct-links"><button class="link small" id="ct-yday">Edit yesterday</button><button class="link small" id="ct-trip">Plan travel days</button></div>
     <div class="stats" style="margin-top:12px">
-      <div class="stat"><b>${greenStreak}</b><span>green days</span></div>
-      ${c.trackFood ? `<div class="stat"><b>${proteinStreak}</b><span>protein days</span></div>` : ''}
+      ${st.checks.length || greenStreak ? `<div class="stat"><b>${greenStreak}</b><span>green days</span></div>` : ''}
+      ${on.protein ? `<div class="stat"><b>${proteinStreak}</b><span>protein days</span></div>` : ''}
       <div class="stat"><b>${weighStreak}</b><span>weigh-ins</span></div>
     </div></div>`;
 
   $('#ct-plan', el).onclick = openPlan;
   $$('.ct-item', el).forEach((b) => { b.onclick = () => editItem(b.dataset.k, day, f); });
-  bindDayType(el, day, f, minUsed);
+  bindDayType(el, day);
   $$('.ct-train button', el).forEach((b) => { b.onclick = () => saveDaily(day, { train: b.dataset.v }); });
   $$('.ct-cardio button', el).forEach((b) => { b.onclick = () => saveDaily(day, { cardio: b.dataset.v === 'true' }); });
   $('#ct-trip', el).onclick = planTravel;
@@ -327,12 +318,12 @@ export function openDay(day) {
           <button class="ghost" data-k="sleep">Sleep${f.sleep != null ? ` ${n1(f.sleep)} h` : ''}</button>
           <button class="ghost" data-k="steps">Steps${f.steps != null ? ` ${n0(f.steps)}` : ''}</button>
           <button class="ghost" data-c="cardio" aria-pressed="${f.cardio}">${f.cardio ? `${icon('check')} Cardio done` : 'Cardio not done'}</button>
-          ${cutSettings().trackFood ? `<button class="ghost" data-k="food">Food${f.kcal != null ? ` ${n0(f.kcal)}` : ''}</button>` : ''}
+          <button class="ghost" data-k="food">Food${f.kcal != null ? ` ${n0(f.kcal)}` : ''}</button>
         </div>
-        ${dayTypeHtml(f, st, minimumDaysInWeek(day, store.all('daily')))}` });
+        ${dayTypeHtml(f)}` });
       $$('[data-k]', el).forEach((b) => { b.onclick = () => editItem(b.dataset.k, day, f); });
       $('[data-c=cardio]', el).onclick = () => saveDaily(day, { cardio: !f.cardio });
-      bindDayType(el, day, f, minimumDaysInWeek(day, store.all('daily')));
+      bindDayType(el, day);
     };
     draw();
     const off = store.onChange(() => { if (el.isConnected) draw(); else off(); });
@@ -357,10 +348,6 @@ export function init() {
     if (msg) toast(msg, 4500);
   }, 600);
   setTimeout(() => syncCutRoutines().catch(() => {}), 1500);
-  setTimeout(() => syncCutTargets().catch(() => {}), 1500);
-  setTimeout(() => syncCutGoal().catch(() => {}), 1500);
-  setTimeout(() => syncCutRegime().catch(() => {}), 1500);
-  setTimeout(() => syncCutRestart().catch(() => {}), 1500);
   scheduleReminders();
 }
 
@@ -381,7 +368,7 @@ function reminderText(day = today(), hour = new Date().getHours()) {
   const f = dayFacts(day, sources());
   if (hour >= 5 && hour < 12 && f.weight == null) return 'Morning weigh-in: after the bathroom, before food.';
   if (hour >= 19) {
-    const miss = [cutSettings().trackFood && f.kcal == null && 'food (log it in Fitatu)', f.sleep == null && 'sleep'].filter(Boolean);
+    const miss = [f.kcal == null && 'food (log it in Fitatu)', f.sleep == null && 'sleep'].filter(Boolean);
     if (miss.length) return `Evening log: ${miss.join(', ')} still missing for today.`;
   }
   return '';

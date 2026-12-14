@@ -2,7 +2,6 @@
 
 import { esc, n0 } from './util.js';
 import * as store from './store.js';
-import { liftDayExtra } from './cut-day.js';
 import { foodEntries } from './food-calc.js';
 
 // What was eaten: totals corrected by hand, else Fitatu, else the old in-app diary (food-calc.js foodEntries).
@@ -10,14 +9,8 @@ export const allFoodEntries = () => foodEntries(store.all('fitatu-day'), store.a
 
 export const settings = () => store.getConfig('food', {});
 export const targets = () => settings().targets || null;
-// Targets for one day: on cut-plan lifting days the weekly review's lifting-day bonus is added (kcal, as carbs).
-export function dayTargets(d) {
-  const t = targets();
-  if (!t) return null;
-  const cut = store.getConfig('cut', {});
-  const extra = liftDayExtra(d, { cfg: cut, workouts: store.all('workout'), dailies: store.all('daily') });
-  return extra ? { ...t, kcal: t.kcal + extra, c: Math.round((t.c || 0) + extra / 4), liftDay: extra } : t;
-}
+// Targets for one day (the same every day).
+export const dayTargets = () => targets();
 export async function saveSettings(patch) {
   const cur = settings();
   delete cur.id;

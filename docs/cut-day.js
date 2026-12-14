@@ -3,15 +3,15 @@
 // Pure (no DOM, no store); covered by tests/cut-day.test.js. Days are local 'YYYY-MM-DD' strings.
 
 import { addDays, weekOf } from './stats-calc.js';
-import { CUT_DEFAULTS, ROUTINES } from './cut-calc.js';
+import { CUT_DEFAULTS, ROUTINES, planChecks } from './cut-calc.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const localDay = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const num = (x) => (x == null || x === '' ? null : Number.isFinite(+x) ? +x : null);
 
 // Training is chosen day by day (Gym / No training). What counts is the week (Monday–Sunday):
-// 3 gym sessions, on whichever days suit you.
-export const WEEK_GOAL = { lift: 3 };
+// `gymWeek` gym sessions (3 by default), on whichever days suit you.
+export const WEEK_GOAL = { lift: CUT_DEFAULTS.gymWeek };
 export const TRAIN_CHOICES = [['lift', 'Gym'], ['none', 'No training']];
 export const SESSION_LABEL = { lift: 'Upper body', rest: 'No training', travel: 'Travel day' };
 export const isScheduled = (kind) => kind === 'lift';
@@ -49,7 +49,7 @@ export function weekCardio(day, { dailies = [], through = day, goal = CUT_DEFAUL
 
 // What to do on a day nobody chose for: gym while the week still needs sessions, 'none' once it is complete.
 export function suggestTraining(day, src = {}) {
-  const w = weekTraining(day, { ...src, through: addDays(day, -1) });
+  const w = weekTraining(day, { ...src, through: addDays(day, -1), goal: src.goal || WEEK_GOAL });
   return w.complete ? 'none' : 'lift';
 }
 
@@ -74,11 +74,11 @@ export function nextLift(workouts = [], day, routineCut) {
 // The session for a day: { kind, choice, chosen, letter?, routine? }.
 // `choice` is what you picked (Gym / No training); without a pick, what you actually did that day,
 // else the suggestion.
-export function sessionFor(day, { workouts = [], routineCut, dailies = [] } = {}) {
+export function sessionFor(day, { workouts = [], routineCut, dailies = [], goal = WEEK_GOAL } = {}) {
   if (isTravel(day, dailies)) return { kind: 'travel', choice: 'none', chosen: false };
   const picked = choiceOn(day, dailies);
   const choice = picked
-    || (sessionDone('lift', day, { workouts }) ? 'lift' : suggestTraining(day, { workouts, dailies }));
+    || (sessionDone('lift', day, { workouts }) ? 'lift' : suggestTraining(day, { workouts, dailies, goal }));
   const base = { choice, chosen: Boolean(picked) };
   if (choice === 'none') return { kind: 'rest', ...base };
   const letter = nextLift(workouts, day, routineCut);
@@ -125,7 +125,6 @@ export function dayFacts(day, { weights = [], dailies = [], foods = [] } = {}) {
     stepsExtra: num(d?.stepsExtra),
     kcal: pick('kcal'), p: pick('p'), c: pick('c'), f: pick('f'),
     foodSource: hand ? 'hand' : fit ? 'fitatu' : null,
-    minimum: d?.minimum === true,
     travel: d?.travel === true,
     cardio: d?.cardio === true,
     note: d?.note || '',
@@ -133,54 +132,46 @@ export function dayFacts(day, { weights = [], dailies = [], foods = [] } = {}) {
   };
 }
 
-// Green / yellow / red per the plan.
-//  green: weighed, protein ≥ proteinMin (120), kcal within target ±100, steps ≥ 10,000 (phone + added by hand), sleep ≥ 7.5 h,
-//         week on track for the gym (or the session done) and for cardio (when `cardio` from weekCardio is given)
-//  yellow: everything else green but steps 8,000–10,000, or a minimum day (weigh-in + protein + 6,000 steps)
-//  red: anything else. 'open' = today, not finished yet and not green.
-//  With trackFood off, calories and protein are left out of every rule (minimum day: weigh-in + 6,000 steps).
-// Returns { status, checks: [{ key, label, ok, warn }] , minimumMet }.
-// `week` (from weekTraining, as of the end of the day) makes the session check "still on track for the
-// week's 3 gym sessions" rather than "did the planned session".
+// Green / yellow / red, judged only on the checks switched on in the plan settings (planChecks):
+//  weight: weighed in · kcal: within target ± kcalBand · protein: at least proteinMin · steps: ≥ steps (yellow from
+//  stepsMin) · sleep: ≥ sleep h · gym: the week still on track for gymWeek sessions (`week` from weekTraining) ·
+//  cardio: the week on track for cardioWeek ticks (`cardio` from weekCardio).
+//  green: every check met · yellow: only "almost" misses (steps between stepsMin and steps) · red: anything else.
+//  'open' = today, not finished yet and not green. 'none' = no checks switched on: the day isn't judged.
+// Returns { status, checks: [{ key, label, ok, warn }] }.
 export function dayStatus(f, { kcalTarget = null, cfg = {}, session = { kind: 'rest' }, done = false, isToday = false, week = null, cardio = null } = {}) {
   const c = { ...CUT_DEFAULTS, ...cfg };
-  if (f.travel) return travelStatus(f, { kcalTarget, c, isToday });
+  const on = planChecks(c);
+  if (f.travel) return travelStatus(f, { kcalTarget, c, on, isToday });
   const planned = isScheduled(session.kind);
-  const sessionCheck = week
-    ? { key: 'session', label: `Week on track: gym ${week.lift}/${week.goal.lift}`, ok: week.onTrack }
-    : { key: 'session', label: planned ? `${SESSION_LABEL[session.kind]} done` : 'No session planned', ok: !planned || done };
-  const checks = [
-    { key: 'weight', label: 'Weighed in', ok: f.weight != null },
-    ...(c.trackFood ? [
-      { key: 'protein', label: `At least ${c.proteinMin} g protein`, ok: f.p != null && f.p >= c.proteinMin },
-      { key: 'kcal', label: kcalTarget ? `Calories ${kcalTarget - c.kcalBand}–${kcalTarget + c.kcalBand}` : 'Calories logged', ok: f.kcal != null && (!kcalTarget || Math.abs(f.kcal - kcalTarget) <= c.kcalBand) },
-    ] : []),
-    { key: 'steps', label: `Steps ≥ ${c.steps.toLocaleString('en-GB')}`, ok: f.steps != null && f.steps >= c.steps, warn: f.steps != null && f.steps >= c.stepsMin && f.steps < c.steps },
-    { key: 'sleep', label: `Sleep ≥ ${c.sleep} h`, ok: f.sleep != null && f.sleep >= c.sleep },
-    sessionCheck,
-    ...(cardio && cardio.goal > 0 ? [{ key: 'cardio', label: `Cardio on track: ${cardio.done}/${cardio.goal} this week`, ok: cardio.onTrack }] : []),
-  ];
-  const minimumMet = f.weight != null && (!c.trackFood || (f.p != null && f.p >= c.proteinMin)) && f.steps != null && f.steps >= c.minSteps;
-  let status;
-  if (checks.every((x) => x.ok)) status = 'green';
-  else if (checks.every((x) => x.ok || x.warn)) status = 'yellow';
-  else if (f.minimum && minimumMet) status = 'yellow';
-  else status = isToday ? 'open' : 'red';
-  return { status, checks, minimumMet };
+  const all = {
+    weight: { key: 'weight', label: 'Weighed in', ok: f.weight != null },
+    kcal: { key: 'kcal', label: kcalTarget ? `Calories ${kcalTarget - c.kcalBand}–${kcalTarget + c.kcalBand}` : 'Calories logged', ok: f.kcal != null && (!kcalTarget || Math.abs(f.kcal - kcalTarget) <= c.kcalBand) },
+    protein: { key: 'protein', label: `At least ${c.proteinMin} g protein`, ok: f.p != null && f.p >= c.proteinMin },
+    steps: { key: 'steps', label: `Steps ≥ ${c.steps.toLocaleString('en-GB')}`, ok: f.steps != null && f.steps >= c.steps, warn: f.steps != null && f.steps >= c.stepsMin && f.steps < c.steps },
+    sleep: { key: 'sleep', label: `Sleep ≥ ${c.sleep} h`, ok: f.sleep != null && f.sleep >= c.sleep },
+    gym: week
+      ? { key: 'session', label: `Week on track: gym ${week.lift}/${week.goal.lift}`, ok: week.onTrack }
+      : { key: 'session', label: planned ? `${SESSION_LABEL[session.kind]} done` : 'No session planned', ok: !planned || done },
+    cardio: cardio && cardio.goal > 0 ? { key: 'cardio', label: `Cardio on track: ${cardio.done}/${cardio.goal} this week`, ok: cardio.onTrack } : null,
+  };
+  const checks = Object.keys(all).filter((k) => on[k] && all[k]).map((k) => all[k]);
+  return { status: judge(checks, isToday), checks };
 }
+const judge = (checks, isToday) => (!checks.length ? 'none'
+  : checks.every((x) => x.ok) ? 'green'
+    : checks.every((x) => x.ok || x.warn) ? 'yellow'
+      : isToday ? 'open' : 'red');
 
-// Travel day: only the morning weigh-in is required. Calories, when entered, should be roughly on target
-// (±300 kcal, else yellow); steps are optional and never count against the day. No session is expected.
-function travelStatus(f, { kcalTarget, c, isToday }) {
-  const kcalOk = !c.trackFood || f.kcal == null || !kcalTarget || Math.abs(f.kcal - kcalTarget) <= c.travelKcalBand;
+// Travel day: of the switched-on checks only the morning weigh-in and calories count. Calories, when entered,
+// should be roughly on target (± travelKcalBand, else yellow); steps, sleep and training never count against it.
+function travelStatus(f, { kcalTarget, c, on, isToday }) {
+  const kcalOk = f.kcal == null || !kcalTarget || Math.abs(f.kcal - kcalTarget) <= c.travelKcalBand;
   const checks = [
-    { key: 'weight', label: 'Weighed in', ok: f.weight != null },
-    c.trackFood && { key: 'kcal', label: kcalTarget ? `Calories roughly ${kcalTarget - c.travelKcalBand}–${kcalTarget + c.travelKcalBand} (optional)` : 'Calories (optional)', ok: kcalOk, warn: !kcalOk },
-    { key: 'steps', label: 'Steps (optional)', ok: true },
-    { key: 'session', label: 'Travel day — no session', ok: true },
+    on.weight && { key: 'weight', label: 'Weighed in', ok: f.weight != null },
+    on.kcal && { key: 'kcal', label: kcalTarget ? `Calories roughly ${kcalTarget - c.travelKcalBand}–${kcalTarget + c.travelKcalBand} (optional)` : 'Calories (optional)', ok: kcalOk, warn: !kcalOk },
   ].filter(Boolean);
-  const status = f.weight == null ? (isToday ? 'open' : 'red') : kcalOk ? 'green' : 'yellow';
-  return { status, checks, minimumMet: false };
+  return { status: judge(checks, isToday), checks };
 }
 
 // Counts back from `day` while `ok(day)` holds. Today counts only once it qualifies (it doesn't break a streak).
@@ -190,21 +181,6 @@ export function streak(day, ok, max = 400) {
   if (!ok(d)) d = addDays(d, -1);
   while (n < max && ok(d)) { n++; d = addDays(d, -1); }
   return n;
-}
-
-// Minimum days used in the week of `day`.
-export const minimumDaysInWeek = (day, dailies = []) => {
-  const w = weekOf(day);
-  return dailies.filter((d) => d && d.minimum === true && weekOf(d.day) === w).length;
-};
-
-// Extra kcal on a cut-plan lifting day (liftDayBonus). A lifting day is a day you
-// chose Gym for or any day with a finished workout. 0 when there is no bonus or the plan hasn't started.
-export function liftDayExtra(day, { cfg = {}, workouts = [], dailies = [] } = {}) {
-  const bonus = +cfg.liftDayBonus || 0;
-  if (!bonus || !cfg.startDate || !day || day < cfg.startDate) return 0;
-  const lift = choiceOn(day, dailies) === 'lift' || workouts.some((w) => w && w.ended_at && w.started_at && localDay(w.started_at) === day);
-  return lift ? bonus : 0;
 }
 
 // Days marked as travel days (Set of 'YYYY-MM-DD').

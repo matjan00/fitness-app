@@ -8,30 +8,34 @@ export const daysBetween = (a, b) => dayIndex(b) - dayIndex(a);
 const r1 = (x) => Math.round(x * 10) / 10;
 
 // ---------- settings ----------
-// Calories/macros live in the food targets (one source for the whole app); these are the plan's own settings.
+// Calories and macros live in the food targets (one source for the whole app); these are the plan's own settings.
+// Everything is set by hand in Settings → Cut plan: the app knows the weight, you pick the goal, the pace, the
+// targets and which checks make a green day (`checks`).
 export const CUT_DEFAULTS = {
   startDate: null,      // first day of week 1
   startWeight: null,    // manual override; otherwise the average of the first 3 weigh-ins from startDate
   goalWeight: 70,
   rate: 0.75,           // kg of trend weight per week
-  kcalFloor: 1900,     // lowest calorie target the plan works with
   steps: 10000,         // daily steps goal (phone + steps added by hand)
   stepsMin: 8000,       // yellow, not failed
-  minSteps: 6000,       // minimum day
   sleep: 7.5,
-  cardioWeek: 5,        // cardio sessions a week (stairs / bike, ticked by hand): 25 min after each gym session + 2 × 50 min
-  proteinMin: 120,
-  runsFromCut: false,   // no running in the plan
-  trackFood: true,      // count calories and protein in the daily checks (typed in by hand each evening)
+  gymWeek: 3,           // gym sessions a week
+  cardioWeek: 5,        // cardio sessions a week (stairs / bike, ticked by hand)
+  proteinMin: 120,      // protein that still counts (the target itself is the food target)
   kcalBand: 100,        // calories within target ±100
   travelKcalBand: 300,  // travel day: calories roughly on target (±300), only if entered
-  liftDayBonus: 0,      // extra kcal on lifting days (set by hand; was a weekly review suggestion)
-  maintenance: 2500,    // initial maintenance estimate (kcal); the app learns the real one from data
+  reminders: false,
 };
-export const CUT_TARGETS = { kcal: 1900, p: 130, f: 60, c: 210 };
-export const TARGETS_REV = 2; // bumped when saved targets should move to new CUT_TARGETS / proteinMin / kcalFloor
-// The plan was restarted from week 1 on this day (a Monday, so plan weeks match training weeks).
-export const RESTART_DATE = '2026-11-09';
+// The checks a day can be judged on, in display order.
+export const CHECK_KEYS = ['weight', 'kcal', 'protein', 'steps', 'sleep', 'gym', 'cardio'];
+// Which checks count: the saved `checks` map; plans saved before it had trackFood (calories and protein) and
+// cardioWeek 0 (cardio off) instead.
+export function planChecks(cfg = {}) {
+  const saved = cfg.checks && typeof cfg.checks === 'object' ? cfg.checks : {};
+  const food = cfg.trackFood !== false;
+  const legacy = { weight: true, kcal: food, protein: food, steps: true, sleep: true, gym: true, cardio: (cfg.cardioWeek ?? CUT_DEFAULTS.cardioWeek) > 0 };
+  return Object.fromEntries(CHECK_KEYS.map((k) => [k, typeof saved[k] === 'boolean' ? saved[k] : legacy[k]]));
+}
 
 // ---------- the plan ----------
 // The plan is as long as it takes to reach the goal (planLength).
