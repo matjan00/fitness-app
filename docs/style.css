@@ -49,7 +49,11 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html { -webkit-text-size-adjust: 100%; }
+/* Nothing may stick out sideways (e.g. a hero glow): a page wider than the screen makes the phone zoom out
+   and pushes the fixed tab bar below the bottom edge. */
+html { -webkit-text-size-adjust: 100%; overflow-x: hidden; }
+body { overflow-x: clip; }
+#app { overflow-x: clip; }
 body {
   margin: 0;
   background: var(--bg);
