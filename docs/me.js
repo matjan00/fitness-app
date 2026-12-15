@@ -85,11 +85,11 @@ function renderVersion(box, status = '') {
   };
 }
 
-// Sleep comes from the Garmin watch (scripts/garmin_sync.py, every 3 hours).
+// Sleep comes from the Garmin watch (scripts/garmin_sync.py, started by Supabase pg_cron: hourly in the morning, twice later).
 function garminText(st) {
   if (!st) return 'Sleep from Garmin: not synced yet.';
   if (st.last_error) return `Sleep from Garmin: sync problem (${st.last_error})`;
-  return st.last_sync_at ? `Sleep synced from Garmin every 3 hours · last ${niceDate(st.last_sync_at)} ${niceTime(st.last_sync_at)}` : 'Sleep from Garmin: not synced yet.';
+  return st.last_sync_at ? `Sleep synced from Garmin · last ${niceDate(st.last_sync_at)} ${niceTime(st.last_sync_at)}` : 'Sleep from Garmin: not synced yet.';
 }
 
 async function renderSync(box) {

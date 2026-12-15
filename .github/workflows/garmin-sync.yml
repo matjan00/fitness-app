@@ -2,7 +2,9 @@ name: Garmin sync
 
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    # Main trigger is Supabase pg_cron (supabase/garmin-cron.sql): GitHub skips most scheduled runs.
+    # This stays only as a backup.
+    - cron: "17 9,21 * * *"
   workflow_dispatch:
     inputs:
       replace_typed_sleep:
