@@ -4,7 +4,7 @@
 // Days are local 'YYYY-MM-DD' strings; weeks start on Monday.
 
 import { addDays, weekOf, dayList } from './stats-calc.js';
-import { emaTrend, trendOn, daysBetween } from './cut-calc.js';
+import { weightTrend, trendOn, daysBetween } from './cut-calc.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 // The local calendar day of an ISO time (a workout at 00:30 belongs to that night's date, not the UTC one).
@@ -17,7 +17,7 @@ const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nu
 // One row per calendar day of the range (days without a weigh-in keep their place, so gaps look like gaps):
 // [{ day, kg|null, trend|null, plan|null }]. planOf(day) → planned weight or null.
 export function weightDays(entries = [], end, days, planOf = () => null) {
-  const tr = emaTrend(entries);
+  const tr = weightTrend(entries);
   const kg = new Map(tr.map((r) => [r.day, r.kg]));
   return dayList(end, days).map((day) => ({ day, kg: kg.get(day) ?? null, trend: trendOn(tr, day), plan: planOf(day) }));
 }
@@ -25,7 +25,7 @@ export function weightDays(entries = [], end, days, planOf = () => null) {
 // Rate of change of the trend: kg per week over the last 2 and 4 weeks, and as % of body weight per week.
 // null until there is a trend 14 days back.
 export function lossRate(entries = [], day) {
-  const tr = emaTrend(entries);
+  const tr = weightTrend(entries);
   const now = trendOn(tr, day);
   const at = (n) => (tr.length && tr[0].day <= addDays(day, -n) ? trendOn(tr, addDays(day, -n)) : null);
   const w2 = at(14), w4 = at(28);
@@ -200,7 +200,7 @@ export function trainingLoad(workouts = [], day) {
 // src: { rows (nutritionDays covering both weeks), weights, training(weekStart) → { lift, goal } }.
 // { now: { kcal, p, trend, lift }, prev: {...}, delta: { kcal, p, trend } } - the current week counts days so far.
 export function weekVsLast(day, { rows = [], weights = [], training = () => ({}) } = {}) {
-  const tr = emaTrend(weights);
+  const tr = weightTrend(weights);
   const one = (from, to) => {
     const l = rows.filter((r) => r.logged && r.day >= from && r.day <= to);
     const t = training(from);

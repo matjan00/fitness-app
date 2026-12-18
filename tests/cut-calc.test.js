@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ROUTINES, ROUTINES_REV, MAIN_LIFTS, routineRecords, weekNumber, startWeightFrom, targetWeight, planWeeks,
-  projectedWeight, daysToGoal, planLength, emaTrend, trendOn, targetsChanged,
+  projectedWeight, daysToGoal, planLength, weightTrend, trendOn, targetsChanged,
 } from '../docs/cut-calc.js';
 
 const exercises = JSON.parse(readFileSync(new URL('../docs/data/exercises.json', import.meta.url), 'utf8'));
@@ -91,12 +91,21 @@ test('projected weight flattens at the goal; days to goal', () => {
   assert.equal(daysToGoal('2026-11-09', '2026-11-10', null), null);
 });
 
-test('EMA trend (α = 0.1) in day order, ignoring bad rows', () => {
-  const t = emaTrend([{ day: '2026-10-02', kg: 72 }, { day: '2026-10-01', kg: 73 }, { day: 'x', kg: 70 }, { day: '2026-10-03', kg: 0 }, null]);
-  assert.deepEqual(t, [{ day: '2026-10-01', kg: 73, trend: 73 }, { day: '2026-10-02', kg: 72, trend: 72.9 }]);
+test('7-day average trend in day order, ignoring bad rows', () => {
+  const t = weightTrend([{ day: '2026-10-02', kg: 72 }, { day: '2026-10-01', kg: 73 }, { day: 'x', kg: 70 }, { day: '2026-10-03', kg: 0 }, null]);
+  assert.deepEqual(t, [{ day: '2026-10-01', kg: 73, trend: 73 }, { day: '2026-10-02', kg: 72, trend: 72.5 }]);
   assert.equal(trendOn(t, '2026-09-30'), null);
   assert.equal(trendOn(t, '2026-10-01'), 73);
-  assert.equal(trendOn(t, '2026-10-05'), 72.9);
+  assert.equal(trendOn(t, '2026-10-05'), 72.5);
+});
+
+test('trend averages only the last 7 days', () => {
+  const t = weightTrend([
+    { day: '2026-10-01', kg: 80 }, { day: '2026-10-03', kg: 79 }, { day: '2026-10-07', kg: 78 }, // window 1st–7th
+    { day: '2026-10-08', kg: 77 }, // 1st drops out: 3rd–8th
+  ]);
+  assert.equal(t[2].trend, 79);
+  assert.equal(t[3].trend, 78);
 });
 
 test('targetsChanged compares kcal, macros and steps', () => {
@@ -107,9 +116,9 @@ test('targetsChanged compares kcal, macros and steps', () => {
 });
 
 test('trend follows the calendar: gaps and same-day weigh-ins', () => {
-  const gap = emaTrend([{ day: '2026-09-01', kg: 90 }, { day: '2026-10-11', kg: 85 }]);
-  assert.ok(gap[1].trend < 85.2, `after 40 days the trend has caught up (got ${gap[1].trend})`);
-  const same = emaTrend([{ day: '2026-10-10', kg: 80 }, { day: '2026-10-10', kg: 84 }, { day: '2026-10-11', kg: 82 }]);
+  const gap = weightTrend([{ day: '2026-09-01', kg: 90 }, { day: '2026-10-11', kg: 85 }]);
+  assert.equal(gap[1].trend, 85, 'after 40 days the old weigh-in is out of the window');
+  const same = weightTrend([{ day: '2026-10-10', kg: 80 }, { day: '2026-10-10', kg: 84 }, { day: '2026-10-11', kg: 82 }]);
   assert.equal(same.length, 2);
   assert.equal(same[0].kg, 82);
 });

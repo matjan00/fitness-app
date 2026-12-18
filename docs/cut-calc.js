@@ -143,11 +143,11 @@ export function daysToGoal(startDate, day, weeks) {
 }
 
 // ---------- trend weight ----------
-// Exponential moving average (α = 0.1 per DAY) over the weigh-ins; the first weigh-in seeds it.
-// Several weigh-ins on one day count once (their mean). After a gap of g days the trend moves as if it had been
-// updated every day: weight 1 − (1 − α)^g, so a week without weighing does not leave it stuck in the past.
+// Rolling average: on each day weighed, the trend is the mean of every day weighed in the last `days` days
+// (that day and the 6 before it by default). Several weigh-ins on one day count once (their mean), so a day
+// you stepped on the scale twice does not weigh double. Days without a weigh-in are simply left out.
 // Returns [{ day, kg, trend }] oldest first, one row per day weighed.
-export function emaTrend(entries = [], alpha = 0.1) {
+export function weightTrend(entries = [], days = 7) {
   const byDay = new Map();
   for (const e of entries) {
     if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e.day) || !(Number(e.kg) > 0)) continue;
@@ -155,14 +155,13 @@ export function emaTrend(entries = [], alpha = 0.1) {
     d.sum += Number(e.kg); d.n++;
     byDay.set(e.day, d);
   }
-  let t = null;
-  let prev = null;
-  return [...byDay.keys()].sort().map((day) => {
-    const kg = Math.round((byDay.get(day).sum / byDay.get(day).n) * 100) / 100;
-    const gap = prev ? Math.max(1, daysBetween(prev, day)) : 1;
-    t = t == null ? kg : t + (1 - (1 - alpha) ** gap) * (kg - t);
-    prev = day;
-    return { day, kg, trend: Math.round(t * 100) / 100 };
+  const rows = [...byDay.keys()].sort().map((day) => ({ day, kg: Math.round((byDay.get(day).sum / byDay.get(day).n) * 100) / 100 }));
+  let lo = 0;
+  let sum = 0;
+  return rows.map((r, i) => {
+    sum += r.kg;
+    while (daysBetween(rows[lo].day, r.day) >= days) sum -= rows[lo++].kg;
+    return { ...r, trend: Math.round((sum / (i - lo + 1)) * 100) / 100 };
   });
 }
 

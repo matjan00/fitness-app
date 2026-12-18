@@ -2,7 +2,7 @@
 // Pure (no DOM, no store); covered by tests/cut-flags.test.js. Days are local 'YYYY-MM-DD' strings.
 
 import { addDays, weekOf } from './stats-calc.js';
-import { CUT_DEFAULTS, emaTrend, trendOn, targetWeight, weekNumber, daysBetween, planChecks } from './cut-calc.js';
+import { CUT_DEFAULTS, weightTrend, trendOn, targetWeight, weekNumber, daysBetween, planChecks } from './cut-calc.js';
 import { weekTraining, dayFacts, sessionDone, SESSION_LABEL } from './cut-day.js';
 import { e1rmOf, workingSets } from './cut-engine.js';
 import { MAIN_LIFTS } from './cut-calc.js';
@@ -21,7 +21,7 @@ export function adaptiveTdee(day, { weights = [], kcalOf = () => null, window = 
   const from = addDays(day, -(window - 1));
   const kc = range(from, day).map(kcalOf).filter((k) => k != null && k > 0);
   if (kc.length < minDays) return null;
-  const pts = emaTrend(weights).filter((r) => r.day >= from && r.day <= day).map((r) => [daysBetween(from, r.day), r.kg]);
+  const pts = weightTrend(weights).filter((r) => r.day >= from && r.day <= day).map((r) => [daysBetween(from, r.day), r.kg]);
   if (pts.length < 8 || pts[pts.length - 1][0] - pts[0][0] < 10) return null;
   const mx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
   const my = pts.reduce((s, p) => s + p[1], 0) / pts.length;
@@ -81,7 +81,7 @@ export function redFlags(day, src, cfg = {}, start = null) {
   const wk = weekNumber(c.startDate, day) - 1;
   if (wk >= 1 && start > 0) {
     const target = targetWeight(start, c.goalWeight, c.rate, wk);
-    const t = trendOn(emaTrend(src.weights), addDays(c.startDate, wk * 7 - 1));
+    const t = trendOn(weightTrend(src.weights), addDays(c.startDate, wk * 7 - 1));
     if (t != null && target != null && t - target > 1) flags.push({ key: 'behind', text: `Trend ${t.toFixed(1)} kg is ${(t - target).toFixed(1)} kg behind the week ${wk} target (${target} kg)` });
   }
 

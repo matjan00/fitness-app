@@ -8,7 +8,7 @@ import { push, sheet } from './nav.js';
 import * as fitatu from './fitatu.js';
 import { startWorkout } from './gym-workout.js';
 import { cutSettings, currentTargets, openCutSettings, openPlan, addCutRoutines, syncCutRoutines, startWeight, isSetUp } from './cut.js';
-import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, emaTrend, trendOn, targetWeight, planChecks, projectedWeight } from './cut-calc.js';
+import { PROGRAM_NAME, weekNumber, daysToGoal, planLength, daysBetween, weightTrend, trendOn, targetWeight, planChecks, projectedWeight } from './cut-calc.js';
 import { redFlags, isLogged } from './cut-flags.js';
 import { sessionFor, sessionDone, dayFacts, dayStatus, handStepsPatch, streak, weekTraining, weekCardio, TRAIN_CHOICES, SESSION_LABEL } from './cut-day.js';
 
@@ -255,7 +255,7 @@ function render(el) {
   const f = st.facts;
   const flags = redFlags(day, src, c, startWeight(c));
   const start = startWeight(c);
-  const trend = trendOn(emaTrend(src.weights), day);
+  const trend = trendOn(weightTrend(src.weights), day);
   const wk = weekNumber(c.startDate, day);
   const len = planLength(start, c.goalWeight, c.rate);
   const inWeeks = wk >= 1 && (!len || wk <= len); // inside the plan's weeks (length unknown until the first weigh-in)

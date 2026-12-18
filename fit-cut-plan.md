@@ -217,7 +217,7 @@ Implement on top of the existing `fit` app. Keep the existing tech stack and sty
 - Seed `PlanWeek` and routines from Part 1.
 
 ## 3. Core calculations
-- **Trend weight:** exponential moving average of daily weights (α = 0.1); show both raw and trend.
+- **Trend weight:** 7-day rolling average of daily weights (each day weighed counts once); show both raw and trend.
 - **Projected line:** start − rate × weeks, flattening at the goal.
 - **Adaptive maintenance (TDEE):** after 14+ days of data, TDEE = avg kcal − (Δ trend kg × 7,700 / days), on a rolling 21-day window. Show it next to the initial estimate.
 - **e1RM** per main lift (Machine Chest Press, Overhead Press, Chest-Supported T-Bar Row, Lat Pulldown/Pull-Up) (Epley: weight × (1 + reps/30)) from the best set of each session.

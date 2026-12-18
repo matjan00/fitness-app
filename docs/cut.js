@@ -10,7 +10,7 @@ import * as foodUi from './food-ui.js';
 import { loadDb, exById } from './gym-data.js';
 import {
   CUT_DEFAULTS, CHECK_KEYS, planChecks, PROGRAM_NAME, ROUTINES_REV, routineRecords, planWeeks, weekNumber, startWeightFrom,
-  targetsChanged, daysToGoal, planLength, emaTrend, trendOn,
+  targetsChanged, daysToGoal, planLength, weightTrend, trendOn,
 } from './cut-calc.js';
 import { addDays } from './stats-calc.js';
 import { adaptiveTdee } from './cut-flags.js';
@@ -99,7 +99,7 @@ export function openCutSettings() {
   const t0 = { ...(foodUi.targets() || {}) };
   push((el, s) => {
     const weights = store.all('bodyweight');
-    const trend = trendOn(emaTrend(weights), today());
+    const trend = trendOn(weightTrend(weights), today());
     const sw = startWeightFrom(weights, c0.startDate, null);
     const on = planChecks(c0);
     let rate = +c0.rate;

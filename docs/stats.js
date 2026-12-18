@@ -7,7 +7,7 @@ import { chart, cssVar, seriesColor, onThemeChange } from './charts.js';
 import { computePRs, PR_KINDS, formatMetric } from './gym-calc.js';
 import { loadDb, exName } from './gym-data.js';
 import { isSetUp, cutSettings } from './cut.js';
-import { emaTrend, trendOn, projectedWeight } from './cut-calc.js';
+import { weightTrend, trendOn, projectedWeight } from './cut-calc.js';
 import { startWeight } from './cut.js';
 import { RANGES, addDays } from './stats-calc.js';
 import { weightDays, strengthKept, recentPRs, lossRate, goalDate } from './stats-insights.js';
@@ -135,7 +135,7 @@ function drawWeight(el, g) {
 }
 
 // Body weight on a day (for pull-ups / dips): the trend, else the first weigh-in (sessions before you started weighing in).
-const bodyOn = (g) => { const tr = emaTrend(g.weights); return (d) => trendOn(tr, d) ?? tr[0]?.trend ?? null; };
+const bodyOn = (g) => { const tr = weightTrend(g.weights); return (d) => trendOn(tr, d) ?? tr[0]?.trend ?? null; };
 
 // Every exercise trained in the range (most-trained first); the picked one is charted. The pick is kept on the device.
 let pickedLift = local.get('statsLift', null);
